@@ -1,0 +1,38 @@
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from sensi_player.game.ram_map import load_ram_map, parse_ram_map
+
+
+def test_repo_ram_map_flattens_groups_and_teams() -> None:
+    ram = load_ram_map()
+    assert ram.get("ball.x").addr == 0xC0EF84
+    assert ram.get("ball.x").type == "s16"
+    assert ram.get("score.team_a").conflict
+    assert ram.get("team_b.controlled_player_ptr").addr == 0xC0F83C + 0x1C
+    assert ram.memory_layout == "a500_slow_ram"
+    names = [f.name for f in ram.fields]
+    assert len(names) == len(set(names))
+    assert "match.clock" not in names
+
+
+def test_select_keeps_requested_order() -> None:
+    ram = load_ram_map()
+    assert [f.name for f in ram.select(["ball.y", "ball.x"])] == ["ball.y", "ball.x"]
+    assert len(ram.select(None)) == len(ram.fields)
+    with pytest.raises(KeyError):
+        ram.select(["ball.w"])
+
+
+def test_team_fields_inherit_block_verification() -> None:
+    data: dict[str, Any] = {
+        "teams": {
+            "a": {"addr": 0x100, "verified": True},
+            "fields": {"flag": {"offset": 4, "type": "u16"}},
+        }
+    }
+    (field,) = parse_ram_map(data).fields
+    assert (field.name, field.addr, field.verified) == ("team_a.flag", 0x104, True)

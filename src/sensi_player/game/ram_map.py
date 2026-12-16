@@ -1,0 +1,95 @@
+"""Load ``configs/ram_map.yaml`` into flat, typed fields.
+
+The YAML groups addresses by subject (ball, score, teams...). Everything
+downstream wants one flat list of named scalar values, e.g. ``ball.x`` or
+``team_a.controlled_player_ptr``, so this module flattens it once. It is the
+only place in Python that knows the YAML layout.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+DEFAULT_RAM_MAP = Path(__file__).resolve().parents[3] / "configs" / "ram_map.yaml"
+SCALAR_GROUPS = ("ball", "input", "score", "match")
+
+
+@dataclass(frozen=True)
+class RamField:
+    """One scalar value in Amiga memory (24-bit address, big-endian)."""
+
+    name: str
+    addr: int
+    type: str
+    verified: bool
+    conflict: bool = False
+    note: str = ""
+
+
+@dataclass(frozen=True)
+class RamMap:
+    fields: tuple[RamField, ...]
+    disk1_sha1: str | None
+    disk2_sha1: str | None
+    memory_layout: str
+
+    def get(self, name: str) -> RamField:
+        for f in self.fields:
+            if f.name == name:
+                return f
+        raise KeyError(name)
+
+    def select(self, names: list[str] | None) -> list[RamField]:
+        """Fields by name in the order given; all fields when names is None."""
+        if names is None:
+            return list(self.fields)
+        return [self.get(n) for n in names]
+
+
+def _field(name: str, entry: dict[str, Any], verified: bool | None = None) -> RamField:
+    return RamField(
+        name=name,
+        addr=int(entry["addr"]),
+        type=str(entry["type"]),
+        verified=bool(entry.get("verified", False) if verified is None else verified),
+        conflict=bool(entry.get("conflict", False)),
+        note=str(entry.get("note", "")),
+    )
+
+
+def parse_ram_map(data: dict[str, Any]) -> RamMap:
+    fields: list[RamField] = []
+    for group in SCALAR_GROUPS:
+        for key, entry in (data.get(group) or {}).items():
+            if entry is not None:
+                fields.append(_field(f"{group}.{key}", entry))
+
+    teams = data.get("teams") or {}
+    for side in ("a", "b"):
+        block = teams.get(side)
+        if block is None:
+            continue
+        for key, spec in (teams.get("fields") or {}).items():
+            if spec is None:
+                continue
+            entry = {"addr": int(block["addr"]) + int(spec["offset"]), **spec}
+            fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified"))))
+
+    game = data.get("game") or {}
+    return RamMap(
+        fields=tuple(fields),
+        disk1_sha1=game.get("disk1_sha1"),
+        disk2_sha1=game.get("disk2_sha1"),
+        memory_layout=str(data.get("memory_layout", "")),
+    )
+
+
+def load_ram_map(path: Path = DEFAULT_RAM_MAP) -> RamMap:
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a mapping at top level")
+    return parse_ram_map(data)
