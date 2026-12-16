@@ -50,8 +50,8 @@ def test_last_toucher_far_from_ball_chases_again() -> None:
 
 def test_dead_ball_taps_fire_only_when_ours() -> None:
     bot = BallChaser()
-    dead = replace(BASE, phase=102, carrier_record=3, frame=100)
-    assert bot.decide(dead) == Joystick(fire=True)
-    assert bot.decide(replace(dead, frame=110)) == NEUTRAL
-    assert bot.decide(replace(dead, carrier_record=15)) == NEUTRAL
+    dead = replace(BASE, phase=4, carrier_record=15, frame=100, ball=Point(255, 305))
+    assert bot.decide(dead) == Joystick(down=True, fire=True)
+    assert bot.decide(replace(dead, frame=110)) == Joystick(down=True)
+    assert bot.decide(replace(dead, ball=Point(400, 500))) == Joystick(down=True)
     assert bot.decide(replace(BASE, me=None, my_record=None)) == NEUTRAL

@@ -20,7 +20,7 @@ from sensi_player.game.state import GameState, Point
 class ChaserConfig:
     deadzone: float = 4.0  # pitch units; inside it an axis is left alone
     shoot_range: float = 110.0  # shoot once this close to the goal centre (guess)
-    shoot_frames: int = 6  # fire held for a shot; longer is harder (guess)
+    shoot_frames: int = 15  # fire held this many frames = kick power ($C0EF68, BALL_PHYSICS.md)
     down_is_plus_y: bool = True
     control_radius: float = 16.0  # ball this close to our carrier counts as at his feet (guess)
 
@@ -65,8 +65,12 @@ class BallChaser:
             self._shot_frames_left = 0
             return NEUTRAL
         if not state.in_play:
-            # Kick-offs, throw-ins, keeper's ball: tap fire when it is ours to take.
-            return Joystick(fire=state.i_have_ball and state.frame % 50 < 5)
+            # Kick-offs, corners, throw-ins, keeper's ball: if the ball waits at our
+            # feet it is ours to take, so tap fire towards goal about once a second.
+            # The carrier pointer is no help here: it names the last toucher, who
+            # for a corner is a defender.
+            ours = state.me.distance(state.ball) < 2 * cfg.control_radius
+            return self._aim(state, fire=ours and state.frame % 50 < 5)
         if self._shot_frames_left > 0:
             self._shot_frames_left -= 1
             return self._aim(state, fire=True)

@@ -51,6 +51,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--csv", type=Path, help="log state and stick each decision")
     p.add_argument("--side", choices=("a", "b", "auto"), default="auto", help="our team block")
     p.add_argument("--up-is-plus-y", action="store_true", help="if pushing up increases y")
+    p.add_argument("--shoot-range", type=float, default=ChaserConfig.shoot_range)
+    p.add_argument("--shoot-frames", type=int, default=ChaserConfig.shoot_frames)
     p.add_argument("--host", default=DEFAULT_HOST)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     return p.parse_args(argv)
@@ -134,7 +136,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     ram_map = load_ram_map(args.ram_map)
     entries = watch_entries(ram_map)
     watch = write_watch(entries, REPO_ROOT / "runs" / "chaser_watch.txt")
-    bot = BallChaser(ChaserConfig(down_is_plus_y=not args.up_is_plus_y))
+    bot = BallChaser(
+        ChaserConfig(
+            down_is_plus_y=not args.up_is_plus_y,
+            shoot_range=args.shoot_range,
+            shoot_frames=args.shoot_frames,
+        )
+    )
     with LuaShell.connect(args.host, args.port) as shell:
         client = BridgeClient(shell)
         client.load_bridge(BRIDGE_LUA)
