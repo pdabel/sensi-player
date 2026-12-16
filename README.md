@@ -3,7 +3,9 @@ An AI driven player for Sensible Soccer on the Amiga.  Driven through the FS-UAE
 
 It has two layers: a reinforcement-learning policy that plays in real time from
 game state read out of emulated RAM, and a language-model agent that sets the
-policy's tactics every few seconds. See [docs/design.md](docs/design.md).
+policy's tactics every few seconds. See [docs/design.md](docs/design.md),
+the decision records in [docs/decisions/](docs/decisions/), and the working rules in
+[CLAUDE.md](CLAUDE.md).
 
 ## Status
 
@@ -36,7 +38,7 @@ roms/ states/ runs/   local only, git-ignored
    ```sh
    python -m venv .venv && source .venv/bin/activate
    pip install -e ".[dev]"          # add ,rl and ,agent in later milestones
-   pytest
+   ruff check . && ruff format --check . && mypy src && pytest
    ```
 
 4. Start the game: `fs-uae configs/sensi.fs-uae`, then `telnet 127.0.0.1 6800` for the Lua shell.
