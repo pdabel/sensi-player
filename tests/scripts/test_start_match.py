@@ -35,6 +35,20 @@ class FakeClient:
         return None if phase is None else Sample(self.frame, {"match.phase": phase})
 
 
+class KickClient(FakeClient):
+    """Phase stays 102 until the third fire press."""
+
+    def __init__(self) -> None:
+        super().__init__([102])
+        self.presses = 0
+
+    def push(self, stick: object, frames: int) -> int:
+        self.presses += 1
+        if self.presses == 3:
+            self.phases = [100]
+        return 1
+
+
 class Clock:
     def __init__(self) -> None:
         self.t = 0.0
@@ -66,3 +80,18 @@ def test_times_out_with_last_phase() -> None:
 def test_notices_emulator_exit() -> None:
     with pytest.raises(RuntimeError, match="exited"):
         sm.wait_for_phase(FakeClient([0]), 100, 60, is_alive=lambda: False)
+
+
+def test_kick_off_presses_fire_until_play() -> None:
+    clock = Clock()
+    client = KickClient()
+    sm.kick_off(client, 100, clock=clock, sleep=clock.sleep)
+    assert client.presses == 3
+
+
+def test_kick_off_gives_up() -> None:
+    clock = Clock()
+    client = KickClient()
+    client.push = lambda stick, frames: 1  # type: ignore[method-assign]
+    with pytest.raises(TimeoutError):
+        sm.kick_off(client, 100, attempts=2, clock=clock, sleep=clock.sleep)

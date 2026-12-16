@@ -44,6 +44,8 @@ PHASE_FIELD = "match.phase"
 LINEUP_PHASE = 102
 PLAY_PHASE = 100
 KICK_FRAMES = 5  # fire held this long (50 Hz) takes the kick-off
+KICK_RETRY_S = 1.0  # press again after this long without play
+KICK_ATTEMPTS = 30
 POLL_S = 0.25
 
 
@@ -97,6 +99,40 @@ def wait_for_phase(
             seen = "nothing" if sample is None else str(sample.values[PHASE_FIELD])
             raise TimeoutError(f"{PHASE_FIELD} never read {phase} in {timeout_s:.0f} s ({seen})")
         sleep(POLL_S)
+
+
+def kick_off(
+    client: BridgeClient,
+    play_phase: int,
+    attempts: int = KICK_ATTEMPTS,
+    is_alive: Callable[[], bool] = lambda: True,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    on_change: Callable[[int, int], None] = lambda frame, value: None,
+) -> int:
+    """Press fire about once a second until the ball is in play; returns that frame.
+
+    Phase 102 starts while the players are still walking to their places, and
+    the game ignores fire until they stand still, so one early press is lost.
+    """
+    last: list[int] = []
+
+    def report_new(frame: int, value: int) -> None:
+        # Each retry starts a fresh wait; report a phase only when it really changes.
+        if last[-1:] != [value]:
+            last.append(value)
+            on_change(frame, value)
+
+    for attempt in range(attempts):
+        client.push(FIRE, KICK_FRAMES)
+        try:
+            return wait_for_phase(
+                client, play_phase, KICK_RETRY_S, is_alive, clock, sleep, report_new
+            )
+        except TimeoutError:
+            if attempt == attempts - 1:
+                raise
+    raise AssertionError("unreachable")
 
 
 def record(args: argparse.Namespace) -> int:
@@ -153,8 +189,7 @@ def replay(args: argparse.Namespace) -> int:
         )
         print(f"Teams are lined up at shell frame {frame}.")
         if not args.no_kick_off:
-            client.push(FIRE, KICK_FRAMES)
-            frame = wait_for_phase(client, args.play_phase, 30.0, is_alive=alive, on_change=show)
+            frame = kick_off(client, args.play_phase, is_alive=alive, on_change=show)
             print(f"Kicked off; match is in play at shell frame {frame}.")
     if args.exit:
         proc.terminate()
