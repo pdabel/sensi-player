@@ -9,7 +9,13 @@ the decision records in [docs/decisions/](docs/decisions/), and the working rule
 
 ## Status
 
-Milestone 1 in progress: Lua bridge and Python client written, not yet run against FS-UAE.
+- Milestone 1 (done): Lua bridge inside FS-UAE and a Python client that reads RAM
+  and drives the joystick.
+- Milestone 2 (done): ball, player, goal and score addresses found
+  ([docs/ram_notes.md](docs/ram_notes.md)); match start replayed from recorded
+  input; a hand-coded ball chaser that scores against an idle opponent.
+- Milestone 3 (next): Gymnasium environment, starting with automatic match
+  restarts and the match clock.
 
 ## Layout
 
@@ -23,7 +29,7 @@ src/sensi_player/
   bots/         hand-coded ball chaser
   train/        PPO training and evaluation
   agent/        language-model tactics agent
-scripts/        RAM probing and save-state tools
+scripts/        RAM probe and search, match start, ball chaser
 docs/           design doc and RAM notes
 roms/ states/ runs/   local only, git-ignored
 ```
