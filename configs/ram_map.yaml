@@ -90,7 +90,7 @@ players:
   objects:             # other records in the same table, same layout
     ball:        0xC1BCF8
     ball_shadow: 0xC1BD5A
-    goal_top:    0xC1BC34   # (268, 49) in every dump so far
+    goal_top:    0xC1BC34   # (268, 49); the goal centre is at x 304 (see ram_notes)
     goal_bottom: 0xC1BC96   # (268, 698)
   # Every word of these records goes into the probe, to find what else they
   # hold (named <name>.w<offset>, e.g. ball_rec.w32 or ball_carrier.wm6).

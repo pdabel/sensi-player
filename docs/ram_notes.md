@@ -113,3 +113,13 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   the team once at the start, so after half time, when the human flags swap
   between the team blocks, it steered by the idle team's player. `score.team_a`
   went 0 -> 1 at frame 5049 with the ball at (334, 692), the bottom goal.
+- `runs/chaser_idle3.csv`, 16 Dec 2026, second half against an idle human
+  team, team found every frame (side B after half time): the bot scored
+  twice, and Paul saw both on screen. `score.team_b` went 0 -> 1 at frame
+  2897 with the ball logged at (320, 45) and 1 -> 2 at frame 4228 at
+  (285, 46), both just past the top goal line (y 49) and either side of the
+  goal centre x 304. Each goal was followed by phase 0 and a kick-off with
+  the ball at (304, 369). Other phases: 5 ball out over the goal line off a
+  defender (the restart was at the corner flag, (553, 54)), 19 throw-in at
+  the right touchline (x about 560). The bot's throw-ins went straight back
+  out three times running.
