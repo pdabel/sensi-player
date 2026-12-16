@@ -1,7 +1,7 @@
 """Load ``configs/ram_map.yaml`` into flat, typed fields.
 
 The YAML groups addresses by subject (ball, score, teams...). Everything
-downstream wants one flat list of named scalar values, e.g. ``ball.x`` or
+downstream wants one flat list of named scalar values, e.g. ``camera.x`` or
 ``team_a.controlled_player_ptr``, so this module flattens it once. It is the
 only place in Python that knows the YAML layout.
 """
@@ -15,7 +15,7 @@ from typing import Any
 import yaml
 
 DEFAULT_RAM_MAP = Path(__file__).resolve().parents[3] / "configs" / "ram_map.yaml"
-SCALAR_GROUPS = ("ball", "candidates", "input", "score", "match")
+SCALAR_GROUPS = ("camera", "ball", "candidates", "input", "score", "match")
 
 
 @dataclass(frozen=True)

@@ -72,3 +72,15 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   than in the earlier match (`$C1BF62`). The table moves between matches, so
   player fields are now read through the pointers (`*PTR+OFF` watch entries).
   Team player arrays (`+$0C`) read `$C1D5EA` / `$C1D616`.
+- `runs/probe_m5.csv`, 16 Dec 2026, rest of a match, with the ball carrier's
+  record logged word by word through `$C0F8C0`:
+  - The carrier's record holds the shirt number at +2, a pointer (probably
+    animation) at +12, pitch x at +24 (16.16 with +26) and pitch y at +28
+    (16.16 with +30), with integer copies at +52/+54. Kick-off carrier:
+    number 11 at (305, 368).
+  - The `$C0EF84` block is the **camera**, not the ball: x stays in 16..253
+    and y in 9..449 (clamped for long stretches while play went on), and it
+    trails the carrier by roughly (172, 98), close to half a 320 x 256 screen.
+    A linear fit of carrier position on this "ball" gives slope ~0.9 with
+    20-40 px scatter, as expected for a camera that lags.
+  - So the ball's own pitch position is still unknown.

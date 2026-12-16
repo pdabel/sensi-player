@@ -13,30 +13,30 @@ regions:
   chip: {start: 0x000000, size: 0x80000}
   slow: {start: 0xC00000, size: 0x80000}
 
+# The block at $C0EF84 that sensi-untangled calls the ball is the camera:
+# its x/y clamp at 16..253 and 9..449 while play goes on, and it trails the
+# ball carrier by about (172, 98). See docs/ram_notes.md, 16 Dec 2026.
+camera:
+  x:        {addr: 0xC0EF8C, type: s16, verified: false, note: "16.16 with x_frac; same integer at $C0EF84, $C0EF88"}
+  x_frac:   {addr: 0xC0EF8E, type: u16, verified: false}
+  y:        {addr: 0xC0EF90, type: s16, verified: false, note: "16.16 with y_frac; same integer at $C0EF8A"}
+  y_frac:   {addr: 0xC0EF92, type: u16, verified: false}
+  y_buffer: {addr: 0xC0EF86, type: s16, verified: false, note: "y modulo 272, the scroll buffer height"}
+
 ball:
-  x:      {addr: 0xC0EF84, type: s16, verified: false}
-  y:      {addr: 0xC0EF86, type: s16, verified: false}
-  z:      {addr: 0xC0EF88, type: s16, verified: false, note: "height; may double as keeper state"}
-  vz:     {addr: 0xC0EF8A, type: s16, verified: false}
-  vx:     {addr: 0xC0EF8C, type: s16, verified: false}
-  vy:     {addr: 0xC0EF90, type: s16, verified: false}
-  kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false}
+  x: null   # pitch position not found yet; the carrier's record is the best proxy
+  y: null
+  kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false, note: "1 while the ball is dead or held"}
   in_goal_zone:      {addr: 0xC0EFAE, type: u16, verified: false}
   goal_state:        {addr: 0xC0EFB2, type: u16, verified: false}
   aftertouch_active: {addr: 0xC0EFBE, type: u16, verified: false}
 
-# Unexplained addresses that moved with the stick in ram_search.py (16 Dec
-# 2026, keeper holding the ball). Logged by ram_probe.py to work out what
-# they are; see docs/ram_notes.md.
+# Unexplained addresses that moved with the stick in ram_search.py.
 candidates:
-  ef8a:  {addr: 0xC0EF8A, type: s16, verified: false, note: "449 while ball y read 177"}
-  ef8e:  {addr: 0xC0EF8E, type: u16, verified: false, note: "low word if ef8c is 16.16 fixed point"}
-  ef92:  {addr: 0xC0EF92, type: u16, verified: false, note: "low word if ef90 is 16.16 fixed point"}
-  b0d0:  {addr: 0xC1B0D0, type: s16, verified: false, note: "ball.x + 16"}
-  bf2e:  {addr: 0xC1BF2E, type: s16, verified: false, note: "moves 1.6x ball.x"}
-  bf38:  {addr: 0xC1BF38, type: s16, verified: false}
-  dir_x: {addr: 0xC09820, type: s16, verified: false, note: "+40 right, -40 left"}
-  dir_y: {addr: 0xC09822, type: s16, verified: false}
+  b0d0:  {addr: 0xC1B0D0, type: s16, verified: false, note: "camera.x + 13..16"}
+  bf2e:  {addr: 0xC1BF2E, type: s16, verified: false}
+  facing_x: {addr: 0xC09820, type: s16, verified: false, note: "controlled player's facing, radius 40"}
+  facing_y: {addr: 0xC09822, type: s16, verified: false}
 
 input:
   fire_power_counter: {addr: 0xC0EF68, type: u16, verified: false}
@@ -74,17 +74,17 @@ teams:
 # controlled_player_ptr only ever point at one table of 22 records, 98 bytes
 # apart, but the table moved between matches ($C1BF62 first pointer in one,
 # $C1BEE2 in the next). So records are read through those pointers, never at
-# a fixed address. Offsets are from the pointer. In a kick-off dump each record
-# held a 16.16 position at -6/-2 and an integer copy at +22/+24 that looked
-# like a 4-4-2 formation. See docs/ram_notes.md.
+# a fixed address. Offsets are from the pointer, read from the carrier's
+# record across a minute of play (runs/probe_m5.csv). See docs/ram_notes.md.
 players:
   record_size: 98
   verified: false
   fields:
-    x:      {offset: -6, type: s16}
-    y:      {offset: -2, type: s16}
-    home_x: {offset: 22, type: s16}
-    home_y: {offset: 24, type: s16}
+    number: {offset: 2, type: u16, note: "shirt number, 1..11"}
+    x:      {offset: 24, type: s16, note: "pitch x; 16.16 with x_frac"}
+    x_frac: {offset: 26, type: u16}
+    y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
+    y_frac: {offset: 30, type: u16}
   # Every word of a record from these pointers goes into the probe, to find
   # what else the record holds (named <pointer>.w<offset>, e.g. ball_carrier.wm6).
   windows:

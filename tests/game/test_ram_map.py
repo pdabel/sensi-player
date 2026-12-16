@@ -9,8 +9,9 @@ from sensi_player.game.ram_map import load_ram_map, parse_ram_map
 
 def test_repo_ram_map_flattens_groups_and_teams() -> None:
     ram = load_ram_map()
-    assert ram.get("ball.x").addr == 0xC0EF84
-    assert ram.get("ball.x").type == "s16"
+    assert ram.get("camera.x").addr == 0xC0EF8C
+    assert ram.get("camera.x").type == "s16"
+    assert ram.get("team_a.ctrl_x").addr == 24
     assert ram.get("match.phase").conflict
     assert ram.get("score.team_b").verified
     assert ram.get("team_b.controlled_player_ptr").addr == 0xC0F83C + 0x1C
@@ -22,7 +23,7 @@ def test_repo_ram_map_flattens_groups_and_teams() -> None:
 
 def test_select_keeps_requested_order() -> None:
     ram = load_ram_map()
-    assert [f.name for f in ram.select(["ball.y", "ball.x"])] == ["ball.y", "ball.x"]
+    assert [f.name for f in ram.select(["camera.y", "camera.x"])] == ["camera.y", "camera.x"]
     assert len(ram.select(None)) == len(ram.fields)
     with pytest.raises(KeyError):
         ram.select(["ball.w"])

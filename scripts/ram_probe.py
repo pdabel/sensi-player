@@ -3,7 +3,7 @@
 Usage (FS-UAE already running with lua_shell = 1):
 
     python scripts/ram_probe.py                       # every field, once a second
-    python scripts/ram_probe.py -n ball.x -n ball.y --every 1
+    python scripts/ram_probe.py -n camera.x -n team_a.ctrl_x --every 1
     python scripts/ram_probe.py --csv runs/probe.csv  # log every frame to a file
     python scripts/ram_probe.py --launch --fs-uae ~/fs-uae/fs-uae
 
