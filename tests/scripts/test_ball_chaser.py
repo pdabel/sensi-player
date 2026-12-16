@@ -92,4 +92,6 @@ def test_human_side() -> None:
     s.values["team_b.human_flag"] = 1
     with pytest.raises(RuntimeError):
         bc.human_side(s)
+    s.values["team_a.human_flag"] = 2
+    assert bc.human_side(s) == "b"
     assert bc.stick_text(Joystick(up=True, fire=True)) == "up+fire"

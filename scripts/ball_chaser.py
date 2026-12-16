@@ -67,8 +67,16 @@ def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
 
 
 def human_side(sample: Sample) -> str:
-    """The team block whose human flag is set; fails if neither or both are."""
+    """The team our joystick (port 1) drives.
+
+    The flag looks like a controller number: 1 for port 1, 2 for the second
+    joystick, 0 for the computer. With two human teams, port 1 is ours.
+    """
     a, b = sample.values["team_a.human_flag"], sample.values["team_b.human_flag"]
+    if a == 1 and b != 1:
+        return "a"
+    if b == 1 and a != 1:
+        return "b"
     if bool(a) == bool(b):
         raise RuntimeError(f"cannot tell our team: human flags a={a} b={b}")
     return "a" if a else "b"
