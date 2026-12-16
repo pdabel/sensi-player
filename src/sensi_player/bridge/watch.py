@@ -19,18 +19,26 @@ AMIGA_ADDRESS_LIMIT = 0x1000000  # 24-bit bus on the 68000
 
 @dataclass(frozen=True)
 class WatchEntry:
-    """One value to sample. ``addr`` is a 24-bit Amiga address."""
+    """One value to sample. ``addr`` is a 24-bit Amiga address.
+
+    With ``ptr`` set, ``addr`` is instead a signed byte offset from the long
+    pointer stored at ``ptr``, for records the game allocates per match.
+    """
 
     name: str
     addr: int
     type: str
+    ptr: int | None = None
 
     def __post_init__(self) -> None:
         if not _NAME.match(self.name):
             raise ValueError(f"bad watch name {self.name!r}")
         if self.type not in WATCH_TYPES:
             raise ValueError(f"{self.name}: unknown type {self.type!r}")
-        if not 0 <= self.addr < AMIGA_ADDRESS_LIMIT:
+        if self.ptr is not None:
+            if not 0 <= self.ptr < AMIGA_ADDRESS_LIMIT or self.ptr % 2:
+                raise ValueError(f"{self.name}: bad pointer address {self.ptr:#x}")
+        elif not 0 <= self.addr < AMIGA_ADDRESS_LIMIT:
             raise ValueError(f"{self.name}: address {self.addr:#x} outside 24-bit space")
         if self.type not in ("u8", "s8") and self.addr % 2:
             raise ValueError(f"{self.name}: word/long at odd address {self.addr:#x}")
@@ -43,7 +51,10 @@ def format_watch(entries: Iterable[WatchEntry]) -> str:
         if e.name in seen:
             raise ValueError(f"duplicate watch name {e.name!r}")
         seen.add(e.name)
-        lines.append(f"{e.name} {e.addr:#08x} {e.type}")
+        if e.ptr is None:
+            lines.append(f"{e.name} {e.addr:#08x} {e.type}")
+        else:
+            lines.append(f"{e.name} *{e.ptr:#08x}{e.addr:+d} {e.type}")
     return "\n".join(lines) + "\n"
 
 

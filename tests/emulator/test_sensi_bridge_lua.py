@@ -295,3 +295,21 @@ def test_left_mouse_is_recorded_and_replayed(tmp_path: Path) -> None:
         tmp_path,
     )
     assert out.splitlines() == ["JOY1_FIRE_BUTTON 1", "JOY1_FIRE_BUTTON 0"]
+
+
+def test_pointer_entries_read_through_the_pointer(tmp_path: Path) -> None:
+    watch = tmp_path / "w.txt"
+    watch.write_text("ctrl.x *0x000300-6 s16\nctrl.y *0x000300+4 u16\n")
+    out = run_lua(
+        f"""
+        print(sensi.load_watch("{watch}"))
+        on_uae_vsync()
+        print(sensi.snapshot())                  -- null pointer reads 0
+        mem[0x300] = 0x00C1; mem[0x302] = 0x0010
+        mem[0xC1000A] = 0xFFFE; mem[0xC10014] = 9
+        on_uae_vsync()
+        print(sensi.snapshot())
+        """,
+        tmp_path,
+    )
+    assert out.splitlines() == ["2", "1,0,0", "2,-2,9"]

@@ -23,7 +23,7 @@ sensi.VERSION = 2
 sensi.port_prefix = sensi.port_prefix or "JOY2_"
 sensi.HISTORY_MAX = 500 -- frames kept for drain(), 10 s at 50 Hz PAL
 
-sensi.watch = {}        -- list of {name=, addr=, type=}
+sensi.watch = {}        -- list of {name=, addr=, type=, ptr=}; ptr set: addr is an offset
 sensi.frame = 0         -- vsyncs seen by this Lua state since load
 sensi.latest = nil      -- last sampled row (array of numbers, frame first)
 sensi.history = {}      -- rows not yet drained
@@ -81,17 +81,27 @@ function sensi.read(addr, kind)
 end
 
 -- Parse the watch file written by sensi_player.bridge.watch: one
--- "name 0xADDR type" per line, # for comments. Returns the entry count.
+-- "name 0xADDR type" per line, # for comments. "name *0xPTR+OFF type" (or
+-- -OFF) reads at the long pointer stored at PTR plus OFF: the game allocates
+-- player records per match, so they can only be found through a pointer.
+-- Returns the entry count.
 function sensi.parse_watch(text)
   local entries = {}
   for line in string.gmatch(text, "[^\n]+") do
     local body = string.gsub(line, "#.*$", "")
     local name, addr, kind = string.match(body, "^%s*(%S+)%s+(%S+)%s+(%S+)%s*$")
     if name then
-      local n = tonumber(addr)
-      if n == nil then error("bad address on line: " .. line) end
       if not TYPES[kind] then error("bad type on line: " .. line) end
-      entries[#entries + 1] = {name = name, addr = n, type = kind}
+      local ptr, sign, off = string.match(addr, "^%*(0[xX]%x+)([+-])(%d+)$")
+      if ptr then
+        local o = tonumber(off)
+        if sign == "-" then o = -o end
+        entries[#entries + 1] = {name = name, ptr = tonumber(ptr), addr = o, type = kind}
+      else
+        local n = tonumber(addr)
+        if n == nil then error("bad address on line: " .. line) end
+        entries[#entries + 1] = {name = name, addr = n, type = kind}
+      end
     end
   end
   return entries
@@ -119,7 +129,13 @@ end
 function sensi.sample()
   local row = {sensi.frame}
   for i, e in ipairs(sensi.watch) do
-    row[i + 1] = sensi.read(e.addr, e.type)
+    if e.ptr then
+      -- A null pointer (no controlled player, say) reads as 0, not low memory.
+      local base = sensi.read(e.ptr, "u32") % 16777216
+      if base == 0 then row[i + 1] = 0 else row[i + 1] = sensi.read(base + e.addr, e.type) end
+    else
+      row[i + 1] = sensi.read(e.addr, e.type)
+    end
   end
   return row
 end

@@ -28,6 +28,7 @@ class RamField:
     verified: bool
     conflict: bool = False
     note: str = ""
+    ptr: int | None = None  # set: addr is an offset from the long pointer stored here
 
 
 @dataclass(frozen=True)
@@ -63,8 +64,11 @@ class RamMap:
         return [self.get(n) for n in names]
 
 
-def _field(name: str, entry: dict[str, Any], verified: bool | None = None) -> RamField:
+def _field(
+    name: str, entry: dict[str, Any], verified: bool | None = None, ptr: int | None = None
+) -> RamField:
     return RamField(
+        ptr=ptr,
         name=name,
         addr=int(entry["addr"]),
         type=str(entry["type"]),
@@ -92,15 +96,7 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
             entry = {"addr": int(block["addr"]) + int(spec["offset"]), **spec}
             fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified"))))
 
-    players = data.get("players") or {}
-    if players.get("base") is not None:
-        base, size = int(players["base"]), int(players["record_size"])
-        for k in range(int(players["count"])):
-            for key, spec in (players.get("fields") or {}).items():
-                if spec is None:
-                    continue
-                entry = {"addr": base + k * size + int(spec["offset"]), **spec}
-                fields.append(_field(f"player{k:02d}.{key}", entry, bool(players.get("verified"))))
+    fields.extend(_player_fields(data))
 
     regions = tuple(
         MemoryRegion(name=str(name), start=int(spec["start"]), size=int(spec["size"]))
@@ -114,6 +110,34 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
         disk2_sha1=game.get("disk2_sha1"),
         memory_layout=str(data.get("memory_layout", "")),
     )
+
+
+def _player_fields(data: dict[str, Any]) -> list[RamField]:
+    """Controlled-player fields for each team, read through its pointer, plus probe windows.
+
+    Player records move between matches, so they are only reachable through
+    pointers the game keeps at fixed addresses.
+    """
+    players = data.get("players") or {}
+    teams = data.get("teams") or {}
+    ctrl = (teams.get("fields") or {}).get("controlled_player_ptr")
+    verified = bool(players.get("verified", False))
+    out: list[RamField] = []
+    for side in ("a", "b"):
+        block = teams.get(side)
+        if block is None or ctrl is None:
+            continue
+        ptr = int(block["addr"]) + int(ctrl["offset"])
+        for key, spec in (players.get("fields") or {}).items():
+            if spec is not None:
+                entry = {"addr": int(spec["offset"]), **spec}
+                out.append(_field(f"team_{side}.ctrl_{key}", entry, verified, ptr))
+    for name, win in (players.get("windows") or {}).items():
+        for off in range(int(win["from"]), int(win["to"]) + 1, 2):
+            label = f"m{-off}" if off < 0 else str(off)
+            entry = {"addr": off, "type": "s16"}
+            out.append(_field(f"{name}.w{label}", entry, False, int(win["ptr"])))
+    return out
 
 
 def load_ram_map(path: Path = DEFAULT_RAM_MAP) -> RamMap:

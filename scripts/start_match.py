@@ -161,7 +161,7 @@ def replay(args: argparse.Namespace) -> int:
         raise SystemExit(f"{args.inputs} not found; record it first with --record")
     print(f"Replaying {args.inputs}: {summarize(load_inputs(args.inputs)).describe()}")
     phase: RamField = load_ram_map(args.ram_map).get(PHASE_FIELD)
-    entries = [WatchEntry(phase.name, phase.addr, phase.type)]
+    entries = [WatchEntry(phase.name, phase.addr, phase.type, phase.ptr)]
     watch = write_watch(entries, REPO_ROOT / "runs" / "start_match_watch.txt")
     cfg = LaunchConfig(
         fs_uae=args.fs_uae,

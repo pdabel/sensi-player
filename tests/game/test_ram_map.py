@@ -48,17 +48,25 @@ def test_regions_are_parsed() -> None:
     assert not regions["chip"].contains(0xC0EF84)
 
 
-def test_player_records_expand_to_fields() -> None:
+def test_player_fields_go_through_team_pointers() -> None:
     from sensi_player.game.ram_map import parse_ram_map
 
     m = parse_ram_map(
         {
+            "teams": {
+                "a": {"addr": 0x1000},
+                "fields": {"controlled_player_ptr": {"offset": 0x1C, "type": "u32"}},
+            },
             "players": {
-                "base": 0x100,
-                "count": 2,
-                "record_size": 10,
-                "fields": {"x": {"offset": 2, "type": "s16"}, "z": None},
-            }
+                "fields": {"x": {"offset": -6, "type": "s16"}, "z": None},
+                "windows": {"carrier": {"ptr": 0x2000, "from": -2, "to": 2}},
+            },
         }
     )
-    assert [(f.name, f.addr) for f in m.fields] == [("player00.x", 0x102), ("player01.x", 0x10C)]
+    got = [(f.name, f.ptr, f.addr) for f in m.fields if f.ptr is not None]
+    assert got == [
+        ("team_a.ctrl_x", 0x101C, -6),
+        ("carrier.wm2", 0x2000, -2),
+        ("carrier.w0", 0x2000, 0),
+        ("carrier.w2", 0x2000, 2),
+    ]

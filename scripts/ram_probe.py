@@ -54,7 +54,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def watch_entries(fields: Sequence[RamField]) -> list[WatchEntry]:
-    return [WatchEntry(name=f.name, addr=f.addr, type=f.type) for f in fields]
+    return [WatchEntry(name=f.name, addr=f.addr, type=f.type, ptr=f.ptr) for f in fields]
 
 
 def header(fields: Sequence[RamField]) -> str:

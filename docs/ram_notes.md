@@ -5,6 +5,7 @@ address when you flip `verified` to true.
 
 | Address | Name | How it was checked | Date |
 | --- | --- | --- | --- |
+| `$C0EFCC` | `score.team_a` | `runs/probe_m4.csv`: 0 -> 1 at frame 3089, when Paul (team A, `human_flag` 1) scored with a bending shot; team B's went 1 -> 2 at frame 4062 when the computer scored again | 2026-12-16 |
 | `$C0EFCE` | `score.team_b` | `runs/probe_m3.csv`: went 0 -> 1 at frame 1416, when Paul saw the computer (team B, `human_flag` 0) score; stayed 1 to the end | 2026-12-16 |
 
 ## Observations, not yet verified
@@ -66,3 +67,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - The team blocks swapped human flags between the two probes (team B human
     in the first half, team A in the second), so "team A/B" may mean "the side
     defending one end", not one club. To check.
+- `runs/probe_m4.csv`, 16 Dec 2026: the player-record pointers now ran from
+  `$C1BEE2` (team A, human, k = 0..10) to `$C1C6EC` (team B), 128 bytes lower
+  than in the earlier match (`$C1BF62`). The table moves between matches, so
+  player fields are now read through the pointers (`*PTR+OFF` watch entries).
+  Team player arrays (`+$0C`) read `$C1D5EA` / `$C1D616`.
