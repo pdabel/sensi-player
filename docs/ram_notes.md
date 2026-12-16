@@ -21,3 +21,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
 - `$C0F8DC` behaves like a match phase, not a frame counter: it holds 102,
   0, 101, 100 (`$64`, "normal play" in AI_STATE_MACHINE.md) and 17 for long
   stretches.
+- `$C0F8DC` again, 16 Dec 2026, replaying `configs/match_start.inputs` with
+  `start_match.py`: 0 through the menus, 102 from frame 7239 while the teams
+  line up and wait, 100 from frame 7974 right after fire took the kick-off.
+  So 102 = waiting for kick-off and 100 = ball in play; not yet checked for
+  goals, half-time or throw-ins.

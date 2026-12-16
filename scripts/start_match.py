@@ -14,7 +14,8 @@ Replay (hands off):
     python scripts/start_match.py --fs-uae ~/fs-uae/fs-uae
 
 FS-UAE boots, the recording plays, and the script waits until the match phase
-reads normal play, then leaves the emulator running for ram_probe.py or
+reads "line-up" (102), presses fire to kick off, waits for normal play (100)
+and leaves the emulator running for ram_probe.py or
 ram_search.py. See decision 0005 for why this replays from a cold boot.
 """
 
@@ -29,6 +30,7 @@ from pathlib import Path
 
 from sensi_player.bridge.client import BridgeClient
 from sensi_player.bridge.inputs import load_inputs, summarize
+from sensi_player.bridge.joystick import FIRE
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell
 from sensi_player.bridge.watch import WatchEntry, write_watch
@@ -37,7 +39,11 @@ from sensi_player.game.ram_map import RamField, load_ram_map
 BRIDGE_LUA = REPO_ROOT / "emulator" / "sensi_bridge.lua"
 DEFAULT_INPUTS = REPO_ROOT / "configs" / "match_start.inputs"
 PHASE_FIELD = "match.phase"
-PLAY_PHASE = 100  # $64, "normal play" (AI_STATE_MACHINE.md; seen in play 16 Dec 2026)
+# Seen on Paul's replay, 16 Dec 2026: 0 in menus, 102 while the teams line up
+# and wait for the kick-off, 100 ($64, "normal play") once the ball is kicked.
+LINEUP_PHASE = 102
+PLAY_PHASE = 100
+KICK_FRAMES = 5  # fire held this long (50 Hz) takes the kick-off
 POLL_S = 0.25
 
 
@@ -48,7 +54,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--fs-uae", type=Path, default=Path("fs-uae"), help="patched fs-uae binary")
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
-    p.add_argument("--phase", type=int, default=PLAY_PHASE, help="match phase that means play")
+    p.add_argument("--lineup-phase", type=int, default=LINEUP_PHASE)
+    p.add_argument("--play-phase", type=int, default=PLAY_PHASE)
+    p.add_argument(
+        "--no-kick-off", action="store_true", help="stop at the line-up instead of kicking off"
+    )
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for kickoff")
     p.add_argument("--exit", action="store_true", help="close FS-UAE once play starts")
     p.add_argument("--host", default=DEFAULT_HOST)
@@ -134,14 +144,18 @@ def replay(args: argparse.Namespace) -> int:
         client = BridgeClient(shell)
         client.load_bridge(BRIDGE_LUA)
         client.load_watch(watch, entries)
+
+        def show(f: int, v: int) -> None:
+            print(f"  frame {f}: {PHASE_FIELD} = {v}", flush=True)
+
         frame = wait_for_phase(
-            client,
-            args.phase,
-            args.timeout,
-            is_alive=alive,
-            on_change=lambda f, v: print(f"  frame {f}: {PHASE_FIELD} = {v}", flush=True),
+            client, args.lineup_phase, args.timeout, is_alive=alive, on_change=show
         )
-    print(f"Match is in play ({PHASE_FIELD} = {args.phase}) at shell frame {frame}.")
+        print(f"Teams are lined up at shell frame {frame}.")
+        if not args.no_kick_off:
+            client.push(FIRE, KICK_FRAMES)
+            frame = wait_for_phase(client, args.play_phase, 30.0, is_alive=alive, on_change=show)
+            print(f"Kicked off; match is in play at shell frame {frame}.")
     if args.exit:
         proc.terminate()
         proc.wait(timeout=10)
