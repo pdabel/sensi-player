@@ -8,18 +8,33 @@ game:
   disk1_sha1: null   # fill in for the exact image you use
   disk2_sha1: null
 memory_layout: a500_slow_ram   # 512 KB chip + 512 KB slow at $C00000
+# Where RAM sits on this machine; scripts/ram_search.py dumps these regions.
+regions:
+  chip: {start: 0x000000, size: 0x80000}
+  slow: {start: 0xC00000, size: 0x80000}
 
-ball:
-  x:      {addr: 0xC0EF84, type: s16, verified: false}
-  y:      {addr: 0xC0EF86, type: s16, verified: false}
-  z:      {addr: 0xC0EF88, type: s16, verified: false, note: "height; may double as keeper state"}
-  vz:     {addr: 0xC0EF8A, type: s16, verified: false}
-  vx:     {addr: 0xC0EF8C, type: s16, verified: false}
-  vy:     {addr: 0xC0EF90, type: s16, verified: false}
-  kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false}
+# The block at $C0EF84 that sensi-untangled calls the ball is the camera:
+# its x/y clamp at 16..253 and 9..449 while play goes on, and it trails the
+# ball carrier by about (172, 98). See docs/ram_notes.md, 16 Dec 2026.
+camera:
+  x:        {addr: 0xC0EF8C, type: s16, verified: false, note: "16.16 with x_frac; same integer at $C0EF84, $C0EF88"}
+  x_frac:   {addr: 0xC0EF8E, type: u16, verified: false}
+  y:        {addr: 0xC0EF90, type: s16, verified: false, note: "16.16 with y_frac; same integer at $C0EF8A"}
+  y_frac:   {addr: 0xC0EF92, type: u16, verified: false}
+  y_buffer: {addr: 0xC0EF86, type: s16, verified: false, note: "y modulo 272, the scroll buffer height"}
+
+ball:   # pitch position: see players.objects.ball (ball.x / ball.y)
+  kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false, note: "1 while the ball is dead or held"}
   in_goal_zone:      {addr: 0xC0EFAE, type: u16, verified: false}
   goal_state:        {addr: 0xC0EFB2, type: u16, verified: false}
   aftertouch_active: {addr: 0xC0EFBE, type: u16, verified: false}
+
+# Unexplained addresses that moved with the stick in ram_search.py.
+candidates:
+  b0d0:  {addr: 0xC1B0D0, type: s16, verified: false, note: "camera.x + 13..16"}
+  bf2e:  {addr: 0xC1BF2E, type: s16, verified: false}
+  facing_x: {addr: 0xC09820, type: s16, verified: false, note: "controlled player's facing, radius 40"}
+  facing_y: {addr: 0xC09822, type: s16, verified: false}
 
 input:
   fire_power_counter: {addr: 0xC0EF68, type: u16, verified: false}
@@ -27,8 +42,8 @@ input:
 
 score:
   # Conflict: ARCHITECTURE.md says score counters, BALL_PHYSICS.md says goal animation counter.
-  team_a: {addr: 0xC0EFCC, type: u16, verified: false, conflict: true}
-  team_b: {addr: 0xC0EFCE, type: u16, verified: false, conflict: true}
+  team_a: {addr: 0xC0EFCC, type: u16, verified: true}
+  team_b: {addr: 0xC0EFCE, type: u16, verified: true}
 
 match:
   # Conflict: AI_STATE_MACHINE.md says match phase ($64 = normal play),
@@ -53,14 +68,32 @@ teams:
     formation_index:       {offset: 0x18, type: u16}
     controlled_player_ptr: {offset: 0x1C, type: u32}
 
+# Player and object records, 16 Dec 2026. One table of 98-byte records:
+# the ball, its shadow and the two goals sit before the 22 players. The
+# ball carrier and each team's controlled-player pointer only ever pointed at
+# the 22 player records ($C1BEE2 + 98*k; team A k = 0..10, keeper first).
+# The game's code refers to the ball record by its absolute address, and the
+# same addresses held in every match so far. Layout read from the carrier's
+# record across a minute of play (runs/probe_m5.csv); see docs/ram_notes.md.
 players:
-  base: 0xC07700
+  base: 0xC1BEE2
   count: 22
-  record_size: 0x92
+  record_size: 98
   verified: false
   fields:
-    heading:     {offset: 0x2C, type: u16, note: "64-direction"}
-    anim_frame:  {offset: 0x40, type: u16}
-    velocity:    {offset: 0x48, type: u16}
-    pitch_x: null   # not yet identified
-    pitch_y: null   # not yet identified
+    number: {offset: 2, type: u16, note: "shirt number, 1..11"}
+    x:      {offset: 24, type: s16, note: "pitch x; 16.16 with x_frac"}
+    x_frac: {offset: 26, type: u16}
+    y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
+    y_frac: {offset: 30, type: u16}
+  per_player: [x, y]   # logged for each of the 22 records as playerNN.<field>
+  objects:             # other records in the same table, same layout
+    ball:        0xC1BCF8
+    ball_shadow: 0xC1BD5A
+    goal_top:    0xC1BC34   # (268, 49); the goal centre is at x 304 (see ram_notes)
+    goal_bottom: 0xC1BC96   # (268, 698)
+  # Every word of these records goes into the probe, to find what else they
+  # hold (named <name>.w<offset>, e.g. ball_rec.w32 or ball_carrier.wm6).
+  windows:
+    ball_carrier: {ptr: 0xC0F8C0, from: 0, to: 80}
+    ball_rec:     {base: 0xC1BCF8, from: 0, to: 96}

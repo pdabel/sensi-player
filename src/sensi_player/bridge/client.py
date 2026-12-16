@@ -17,7 +17,7 @@ from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.lua_shell import LuaShellError, ShellLike
 from sensi_player.bridge.watch import WatchEntry
 
-BRIDGE_LUA_VERSION = 1
+BRIDGE_LUA_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -110,6 +110,20 @@ class BridgeClient:
         dropped = int(lines[0].removeprefix("dropped="))
         samples = [parse_row(line, self._names) for line in lines[1:] if line]
         return Drained(samples=samples, dropped=dropped)
+
+    def dump(self, path: Path, start: int, length: int) -> Path:
+        """Copy ``length`` bytes of Amiga memory from ``start`` into a file.
+
+        The emulator writes the file itself, so the path must be one FS-UAE can
+        reach; it is made absolute because the emulator's working directory may
+        differ from ours.
+        """
+        path = path.resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        written = self._eval(f"sensi.dump({lua_string(str(path))},{start},{length})")
+        if written != str(length):
+            raise LuaShellError(f"dump wrote {written} bytes, expected {length}")
+        return path
 
     def set_joystick(self, stick: Joystick) -> None:
         """Hold this stick state from the next frame until changed."""

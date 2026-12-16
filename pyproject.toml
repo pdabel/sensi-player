@@ -47,6 +47,7 @@ target-version = "py310"
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
-python_version = "3.10"
+# No python_version pin: numpy 2.3+ stubs use 3.12 syntax, so each CI job
+# type-checks against the interpreter (and numpy) it actually runs.
 strict = true
 files = ["src"]

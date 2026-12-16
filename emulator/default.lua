@@ -15,6 +15,12 @@
 --                      (default: ../runs/ram_watch.txt next to this file)
 --   SENSI_PRINT_EVERY  print every N frames; 0 turns printing off (default 1)
 --   SENSI_PRINT_NAMES  comma-separated names to print (default ball.x,ball.y)
+--   SENSI_RECORD       write port 1 joystick changes here, frames from start
+--   SENSI_REPLAY       play a recording made with SENSI_RECORD from start
+--
+-- Recording and replay live here, not in the shell state, because this state
+-- loads before the first frame: its frame numbers mean the same moment on
+-- every cold boot, which a telnet connection made later cannot promise.
 
 local function script_dir()
   local src = debug.getinfo(1, "S").source
@@ -37,6 +43,17 @@ if ok then
   print(string.format("sensi: watching %d addresses from %s", result, watch_path))
 else
   print("sensi: no watch file, printing nothing: " .. tostring(result))
+end
+
+local replay_path = os.getenv("SENSI_REPLAY")
+if replay_path and replay_path ~= "" then
+  local n = sensi.load_replay(replay_path)
+  print(string.format("sensi: replaying %d input events from %s", n, replay_path))
+end
+local record_path = os.getenv("SENSI_RECORD")
+if record_path and record_path ~= "" then
+  sensi.record_open(record_path)
+  print("sensi: recording port 1 input to " .. record_path)
 end
 
 -- Column numbers (in a sampled row, frame is column 1) of the names to print.

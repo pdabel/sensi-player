@@ -30,3 +30,12 @@ def test_invalid_entries_are_refused(name: str, addr: int, kind: str) -> None:
 def test_duplicate_names_are_refused() -> None:
     with pytest.raises(ValueError, match="duplicate"):
         format_watch([WatchEntry("a", 0, "u16"), WatchEntry("a", 2, "u16")])
+
+
+def test_pointer_entries_format_with_signed_offset() -> None:
+    from sensi_player.bridge.watch import WatchEntry, format_watch
+
+    text = format_watch(
+        [WatchEntry("c.x", -6, "s16", ptr=0xC0F7DE), WatchEntry("c.y", 24, "s16", ptr=0xC0F7DE)]
+    )
+    assert text.splitlines()[1:] == ["c.x *0xc0f7de-6 s16", "c.y *0xc0f7de+24 s16"]

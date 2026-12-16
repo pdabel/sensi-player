@@ -17,13 +17,13 @@
 
 sensi = sensi or {}
 
-sensi.VERSION = 1
+sensi.VERSION = 2
 -- UAE input event prefix for Amiga game port 1, where player 1's joystick
 -- sits (inputevents.def: JOY2_* events are port 1).
 sensi.port_prefix = sensi.port_prefix or "JOY2_"
 sensi.HISTORY_MAX = 500 -- frames kept for drain(), 10 s at 50 Hz PAL
 
-sensi.watch = {}        -- list of {name=, addr=, type=}
+sensi.watch = {}        -- list of {name=, addr=, type=, ptr=}; ptr set: addr is an offset
 sensi.frame = 0         -- vsyncs seen by this Lua state since load
 sensi.latest = nil      -- last sampled row (array of numbers, frame first)
 sensi.history = {}      -- rows not yet drained
@@ -33,6 +33,15 @@ sensi.applied = {0, 0, 0, 0, 0}  -- what the emulator was last told
 sensi.queue = {}        -- timed input steps: {u, d, l, r, f, frames}
 sensi.queue_active = false
 sensi.sampling = true
+sensi.replay = {}       -- recorded input events: {frame, u, d, l, r, f, mouse}
+sensi.replay_pos = 1    -- next event in sensi.replay
+sensi.recorder = nil    -- open file while recording port 1 input
+sensi.recorded = nil    -- last recorded {u, d, l, r, f, mouse}
+-- Left mouse button (port 0 fire). Only replay drives it: the cracktro on
+-- the cracked disk waits for a click before the game loads.
+sensi.mouse_wanted = 0
+sensi.mouse_applied = 0
+sensi.MOUSE_EVENT = "JOY1_FIRE_BUTTON"  -- inputevents.def: Joy1 fire / mouse 1 left
 
 local INPUT_NAMES = {"UP", "DOWN", "LEFT", "RIGHT", "FIRE_BUTTON"}
 local TYPES = {u8 = true, s8 = true, u16 = true, s16 = true, u32 = true, s32 = true}
@@ -72,17 +81,27 @@ function sensi.read(addr, kind)
 end
 
 -- Parse the watch file written by sensi_player.bridge.watch: one
--- "name 0xADDR type" per line, # for comments. Returns the entry count.
+-- "name 0xADDR type" per line, # for comments. "name *0xPTR+OFF type" (or
+-- -OFF) reads at the long pointer stored at PTR plus OFF: the game allocates
+-- player records per match, so they can only be found through a pointer.
+-- Returns the entry count.
 function sensi.parse_watch(text)
   local entries = {}
   for line in string.gmatch(text, "[^\n]+") do
     local body = string.gsub(line, "#.*$", "")
     local name, addr, kind = string.match(body, "^%s*(%S+)%s+(%S+)%s+(%S+)%s*$")
     if name then
-      local n = tonumber(addr)
-      if n == nil then error("bad address on line: " .. line) end
       if not TYPES[kind] then error("bad type on line: " .. line) end
-      entries[#entries + 1] = {name = name, addr = n, type = kind}
+      local ptr, sign, off = string.match(addr, "^%*(0[xX]%x+)([+-])(%d+)$")
+      if ptr then
+        local o = tonumber(off)
+        if sign == "-" then o = -o end
+        entries[#entries + 1] = {name = name, ptr = tonumber(ptr), addr = o, type = kind}
+      else
+        local n = tonumber(addr)
+        if n == nil then error("bad address on line: " .. line) end
+        entries[#entries + 1] = {name = name, addr = n, type = kind}
+      end
     end
   end
   return entries
@@ -110,7 +129,13 @@ end
 function sensi.sample()
   local row = {sensi.frame}
   for i, e in ipairs(sensi.watch) do
-    row[i + 1] = sensi.read(e.addr, e.type)
+    if e.ptr then
+      -- A null pointer (no controlled player, say) reads as 0, not low memory.
+      local base = sensi.read(e.ptr, "u32") % 16777216
+      if base == 0 then row[i + 1] = 0 else row[i + 1] = sensi.read(base + e.addr, e.type) end
+    else
+      row[i + 1] = sensi.read(e.addr, e.type)
+    end
   end
   return row
 end
@@ -204,10 +229,154 @@ function sensi.apply_input()
   end
 end
 
+-- Copy memory to a file, big-endian as the 68000 sees it, so Python can
+-- search a whole RAM region offline. Reads words, so start and length must be
+-- even. Writes in chunks to keep the Lua stack small; the emulator stalls for
+-- the length of the copy, which is fine between frames of a search.
+function sensi.dump(path, start, length)
+  start = math.floor(tonumber(start) or -1)
+  length = math.floor(tonumber(length) or -1)
+  if start < 0 or length <= 0 or start % 2 ~= 0 or length % 2 ~= 0 then
+    error("dump needs an even start and a positive even length")
+  end
+  local f, err = io.open(path, "wb")
+  if not f then error("cannot open dump file: " .. tostring(err)) end
+  local addr = start
+  local stop = start + length
+  local CHUNK_BYTES = 4096
+  while addr < stop do
+    local bytes = {}
+    local n = 0
+    local last = math.min(stop, addr + CHUNK_BYTES)
+    while addr < last do
+      local w = peek16(addr)
+      bytes[n + 1] = floor_div(w, 256)
+      bytes[n + 2] = w % 256
+      n = n + 2
+      addr = addr + 2
+    end
+    f:write(string.char(table.unpack(bytes, 1, n)))
+  end
+  f:close()
+  return length
+end
+
+local function bit_of(v, n)
+  return floor_div(v, 2 ^ n) % 2
+end
+
+-- The joystick in game port 1 as the game sees it, whoever moves it (keyboard,
+-- a real stick or this bridge): JOY1DAT for directions, CIA-A PRA bit 7
+-- (active low) for fire. Returns u, d, l, r, f as 0/1.
+function sensi.read_port1()
+  local joy = uae.read_u16(0xDFF00C) or 0
+  local pra = uae.read_u8(0xBFE001) or 255
+  local right = bit_of(joy, 1)
+  local left = bit_of(joy, 9)
+  local down = (bit_of(joy, 1) + bit_of(joy, 0)) % 2
+  local up = (bit_of(joy, 9) + bit_of(joy, 8)) % 2
+  local fire = 1 - bit_of(pra, 7)
+  return up, down, left, right, fire
+end
+
+-- Left mouse button in port 0: CIA-A PRA bit 6, active low. Returns 0/1.
+function sensi.read_mouse_left()
+  local pra = uae.read_u8(0xBFE001) or 255
+  return 1 - bit_of(pra, 6)
+end
+
+-- Record port 1 input and the left mouse button to a file, one
+-- "frame u d l r f mouse" line per change.
+-- Frames count from this Lua state's load, so a recording made by default.lua
+-- (loaded at emulator start) replays at the same moments after a cold boot.
+function sensi.record_open(path)
+  local f, err = io.open(path, "w")
+  if not f then error("cannot open record file: " .. tostring(err)) end
+  f:write("# frame up down left right fire mouse (frames from emulator start)\n")
+  f:flush()
+  sensi.recorder = f
+  sensi.recorded = nil
+  return "ok"
+end
+
+function sensi.record_frame()
+  if sensi.recorder == nil then return end
+  local now = {sensi.read_port1()}
+  now[6] = sensi.read_mouse_left()
+  local last = sensi.recorded
+  local changed = last == nil
+  if not changed then
+    for i = 1, 6 do
+      if now[i] ~= last[i] then changed = true end
+    end
+  end
+  if changed then
+    sensi.recorder:write(string.format("%d %d %d %d %d %d %d\n", sensi.frame,
+      now[1], now[2], now[3], now[4], now[5], now[6]))
+    sensi.recorder:flush()
+    sensi.recorded = now
+  end
+end
+
+-- Parse a recording ("frame u d l r f [mouse]" lines, # comments) into
+-- events. Mouse is optional so recordings from before it was added still load.
+function sensi.parse_replay(text)
+  local events = {}
+  local previous = -1
+  for line in string.gmatch(text, "[^\n]+") do
+    local body = string.gsub(line, "#.*$", "")
+    if string.match(body, "%S") then
+      local nums = {}
+      for word in string.gmatch(body, "%S+") do nums[#nums + 1] = tonumber(word) end
+      if #nums ~= 6 and #nums ~= 7 then error("bad replay line: " .. line) end
+      if nums[1] == nil or nums[1] < previous then error("frames out of order: " .. line) end
+      previous = nums[1]
+      events[#events + 1] = {nums[1], bit01(nums[2]), bit01(nums[3]), bit01(nums[4]),
+                             bit01(nums[5]), bit01(nums[6]), bit01(nums[7] or 0)}
+    end
+  end
+  return events
+end
+
+function sensi.load_replay(path)
+  local f, err = io.open(path, "r")
+  if not f then error("cannot open replay file: " .. tostring(err)) end
+  local text = f:read("*a")
+  f:close()
+  sensi.replay = sensi.parse_replay(text)
+  sensi.replay_pos = 1
+  return #sensi.replay
+end
+
+-- Events left to play; 0 once the replay has finished.
+function sensi.replay_left()
+  return #sensi.replay - sensi.replay_pos + 1
+end
+
+local function replay_step()
+  while true do
+    local ev = sensi.replay[sensi.replay_pos]
+    if ev == nil or ev[1] > sensi.frame then return end
+    sensi.wanted = {ev[2], ev[3], ev[4], ev[5], ev[6]}
+    sensi.mouse_wanted = ev[7]
+    sensi.replay_pos = sensi.replay_pos + 1
+  end
+end
+
+local function apply_mouse()
+  if sensi.mouse_wanted ~= sensi.mouse_applied then
+    uae.write_config(sensi.MOUSE_EVENT .. " " .. sensi.mouse_wanted)
+    sensi.mouse_applied = sensi.mouse_wanted
+  end
+end
+
 -- Call once per vsync. Input goes first so a press lands in this frame.
 function sensi.on_frame()
   sensi.frame = sensi.frame + 1
+  replay_step()
   sensi.apply_input()
+  apply_mouse()
+  sensi.record_frame()
   if sensi.sampling and #sensi.watch > 0 then
     local row = sensi.sample()
     sensi.latest = row

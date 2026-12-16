@@ -5,6 +5,8 @@ address when you flip `verified` to true.
 
 | Address | Name | How it was checked | Date |
 | --- | --- | --- | --- |
+| `$C0EFCC` | `score.team_a` | `runs/probe_m4.csv`: 0 -> 1 at frame 3089, when Paul (team A, `human_flag` 1) scored with a bending shot; team B's went 1 -> 2 at frame 4062 when the computer scored again | 2026-12-16 |
+| `$C0EFCE` | `score.team_b` | `runs/probe_m3.csv`: went 0 -> 1 at frame 1416, when Paul saw the computer (team B, `human_flag` 0) score; stayed 1 to the end | 2026-12-16 |
 
 ## Observations, not yet verified
 
@@ -21,3 +23,103 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
 - `$C0F8DC` behaves like a match phase, not a frame counter: it holds 102,
   0, 101, 100 (`$64`, "normal play" in AI_STATE_MACHINE.md) and 17 for long
   stretches.
+- `$C0F8DC` again, 16 Dec 2026, replaying `configs/match_start.inputs` with
+  `start_match.py`: 0 through the menus, 102 from frame 7239 while the teams
+  line up and wait, 100 from frame 7974 right after fire took the kick-off.
+  So 102 = waiting for kick-off and 100 = ball in play; not yet checked for
+  goals, half-time or throw-ins.
+- `ram_search.py`, 16 Dec 2026, slow RAM only, stick moved left/right while
+  (Paul saw) the goalkeeper held the ball: x, the value at `$C0EF84`, went
+  151 -> 191 -> 114 -> 191. The same value sits at `$C0EF88`, `$C0EF8C`,
+  `$C0EF94`, `$C0EF98`, `$C0EF9C`, `$C0EFA0`, `$C0EFA4` and `$C0EFA8`. Between
+  them `$C0EF86`/`$C0EF96`/`$C0EFA2` read 177 and `$C0EF8A`/`$C0EF90`/`$C0EF9A`/
+  `$C0EF9E`/`$C0EFA6`/`$C0EFAA` read 449, so the static layout (x, y, z, vz,
+  vx, vy) does not fit. Guess: 177 is screen y and 449 is pitch y, with
+  `$C0EF8C`/`$C0EF90` as 16.16 fixed-point x/y (their low words are 0).
+  `$C1B0D0` = x + 16, `$C1BF2E` moved 1.6 times as far as x, `$C09820` read
+  +40 / -40 after right / left.
+- `ram_probe.py` CSV, 16 Dec 2026, about 53 s of play from kick-off
+  (`runs/probe_m2.csv` on Paul's machine):
+  - `$C0EF90` is the ball's **pitch y** (449 at both kick-offs, 9 at one end),
+    with `$C0EF92` its fraction (16.16 fixed point). `$C0EF8A` holds the same
+    integer.
+  - `$C0EF86` is that y modulo 272, which matches a scrolling screen buffer 272
+    lines tall. It is not a screen or pitch coordinate.
+  - `$C0EF84`, `$C0EF88` and `$C0EF8C` hold one x value (16 to 249 in this run,
+    142 at kick-off), with `$C0EF8E` as the fraction. It never jumped when the
+    screen scrolled, but players' x in their records (below) runs 153 to 454,
+    so the two may use different origins. Not settled.
+  - `$C09820`/`$C09822`: the controlled player's facing, as (x, y) on a circle
+    of radius 40.
+  - `match.ball_carrier_ptr` and both teams' `controlled_player_ptr` only ever
+    pointed at `$C1BF62 + 98*k`, k = 0..21, which led to the player records in
+    `ram_map.yaml`.
+  - Score at `$C0EFCC`/`$C0EFCE` stayed 0 throughout, yet phase went back to
+    102 with the ball at (127, 449) near frame 1320. If that was a goal, these
+    are not the score.
+- `runs/probe_m3.csv`, 16 Dec 2026, start of a second half, keyboard play:
+  - Match phases seen: 102 restart waiting (keeper holding, or kick-off),
+    100 play, 101 for a frame or two when play stops, 13 after a foul (the
+    computer got a yellow card), 0 after the goal until the kick-off, then 102.
+  - The kick-off after the goal had the ball at (133, 270), so the centre
+    spot is probably near y 270 and the pitch runs from about y 9 to y 531.
+    Keeper-held balls sat at y 449 earlier and y 9 here.
+  - The team blocks swapped human flags between the two probes (team B human
+    in the first half, team A in the second), so "team A/B" may mean "the side
+    defending one end", not one club. To check.
+- `runs/probe_m4.csv`, 16 Dec 2026: player pointers ran from `$C1BEE2`
+  (k = 0) to `$C1C6EC` (k = 21), the same table as in the first match (an
+  earlier note here said it moved; that was a hex conversion slip). In the
+  first half team B was human and used k = 0..10; in the second half team A
+  was human and used k = 0..10. Team player arrays (`+$0C`) read `$C1D5EA` /
+  `$C1D616`.
+- `runs/probe_m5.csv`, 16 Dec 2026, rest of a match, with the ball carrier's
+  record logged word by word through `$C0F8C0`:
+  - The carrier's record holds the shirt number at +2, a pointer (probably
+    animation) at +12, pitch x at +24 (16.16 with +26) and pitch y at +28
+    (16.16 with +30), with integer copies at +52/+54. Kick-off carrier:
+    number 11 at (305, 368).
+  - The `$C0EF84` block is the **camera**, not the ball: x stays in 16..253
+    and y in 9..449 (clamped for long stretches while play went on), and it
+    trails the carrier by roughly (172, 98), close to half a 320 x 256 screen.
+    A linear fit of carrier position on this "ball" gives slope ~0.9 with
+    20-40 px scatter, as expected for a camera that lags.
+  - So the ball's own pitch position was still unknown.
+- Kick-off and keeper dumps (`runs/search/player/s1..s7`), 16 Dec 2026: the
+  same 98-byte table holds more objects before the players. With the keeper
+  (number 1, `$C1BEE2`) holding the ball at (322, 682): `$C1BCF8` had
+  (322, 682) and the only animation pointer among them (the **ball**),
+  `$C1BD5A` (325, 674) (probably its shadow), and `$C1BC34` / `$C1BC96` sat at
+  (268, 49) and (268, 698), the two **goals**. The game's code loads
+  `$C1BCF8` with `lea` in about 30 places, so the address is fixed. A list of
+  draw pointers at `$C1D63E` names all of them.
+- `runs/chaser.csv`, 16 Dec 2026, first ball-chaser run (about 60 s): with
+  the ball record at `$C1BCF8` and the controlled player read through
+  `team_a.controlled_player_ptr`, the bot closed on the ball and dribbled it
+  with the ball a median 5.7 pitch units from the player, and pushing up
+  moved it towards y 49. That is the ball record, and up is -y. Phases seen
+  besides 100/101/102/13: 4 just after the ball went out near (110, 25).
+- `runs/chaser_idle.csv`, 16 Dec 2026, 120 s against an idle human team: no
+  goal. Every shot crossed the bottom goal line between x 221 and 262 and
+  play restarted with the ball at (244, 664), a goal kick. The bot aimed at
+  the goal record's x 268; goal kicks from x 244 and 364 and the kick-off at
+  x 305 put the goal centre near x 304, so the record's x is probably the
+  sprite's left edge. Phases: 1 ball out over the goal line, 3 once before a
+  goal kick, 18 and 19 ball out over the left touchline (throw-in), 101 for a
+  frame or two before each.
+- `runs/chaser_idle2.csv`, 16 Dec 2026: the kick-off after half time had the
+  ball at (304, 369), confirming the goal centre x of 304. Half time showed as
+  phase 0 for about 350 frames, then 102 until the kick-off. The script read
+  the team once at the start, so after half time, when the human flags swap
+  between the team blocks, it steered by the idle team's player. `score.team_a`
+  went 0 -> 1 at frame 5049 with the ball at (334, 692), the bottom goal.
+- `runs/chaser_idle3.csv`, 16 Dec 2026, second half against an idle human
+  team, team found every frame (side B after half time): the bot scored
+  twice, and Paul saw both on screen. `score.team_b` went 0 -> 1 at frame
+  2897 with the ball logged at (320, 45) and 1 -> 2 at frame 4228 at
+  (285, 46), both just past the top goal line (y 49) and either side of the
+  goal centre x 304. Each goal was followed by phase 0 and a kick-off with
+  the ball at (304, 369). Other phases: 5 ball out over the goal line off a
+  defender (the restart was at the corner flag, (553, 54)), 19 throw-in at
+  the right touchline (x about 560). The bot's throw-ins went straight back
+  out three times running.

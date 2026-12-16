@@ -97,3 +97,18 @@ def test_version_mismatch_is_detected() -> None:
 def test_bad_drain_header_is_detected() -> None:
     with pytest.raises(LuaShellError, match="drain header"):
         BridgeClient(StubShell({"=sensi.drain()": ["oops"]})).drain()
+
+
+def test_dump_copies_memory_to_a_file(
+    client: BridgeClient, lua_shell: LuaShell, tmp_path: Path
+) -> None:
+    lua_shell.execute("mem[0x300] = 0xBEEF; mem[0x302] = 0x0102")
+    out = client.dump(tmp_path / "d" / "m.bin", 0x300, 4)
+    assert out.read_bytes() == bytes([0xBE, 0xEF, 0x01, 0x02])
+
+
+def test_dump_short_write_is_detected(tmp_path: Path) -> None:
+    path = (tmp_path / "m.bin").resolve()
+    c = BridgeClient(StubShell({f'=sensi.dump("{path}",0,4)': ["2"]}))
+    with pytest.raises(LuaShellError, match="wrote 2"):
+        c.dump(path, 0, 4)
