@@ -63,17 +63,24 @@ def wait_for_phase(
     is_alive: Callable[[], bool] = lambda: True,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    on_change: Callable[[int, int], None] = lambda frame, value: None,
 ) -> int:
     """Block until the watched phase reads ``phase``; returns that shell frame.
 
-    Raises TimeoutError if it never does, which usually means the replay
-    drifted out of step with the menus (see decision 0005).
+    ``on_change(frame, value)`` hears every new phase value, so a run that
+    stalls still shows which phases the game passed through. Raises
+    TimeoutError if the phase never comes, e.g. when the replay drifted out
+    of step with the menus (see decision 0005).
     """
     deadline = clock() + timeout_s
+    last: int | None = None
     while True:
         if not is_alive():
             raise RuntimeError("FS-UAE exited before the match started")
         sample = client.snapshot()
+        if sample is not None and sample.values[PHASE_FIELD] != last:
+            last = sample.values[PHASE_FIELD]
+            on_change(sample.frame, last)
         if sample is not None and sample.values[PHASE_FIELD] == phase:
             return sample.frame
         if clock() >= deadline:
@@ -127,7 +134,13 @@ def replay(args: argparse.Namespace) -> int:
         client = BridgeClient(shell)
         client.load_bridge(BRIDGE_LUA)
         client.load_watch(watch, entries)
-        frame = wait_for_phase(client, args.phase, args.timeout, is_alive=alive)
+        frame = wait_for_phase(
+            client,
+            args.phase,
+            args.timeout,
+            is_alive=alive,
+            on_change=lambda f, v: print(f"  frame {f}: {PHASE_FIELD} = {v}", flush=True),
+        )
     print(f"Match is in play ({PHASE_FIELD} = {args.phase}) at shell frame {frame}.")
     if args.exit:
         proc.terminate()

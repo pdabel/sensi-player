@@ -48,8 +48,13 @@ class Clock:
 
 def test_waits_until_play_phase() -> None:
     clock = Clock()
-    client = FakeClient([None, 0, 102, 100])
-    assert sm.wait_for_phase(client, 100, 60, clock=clock, sleep=clock.sleep) == 40
+    client = FakeClient([None, 0, 0, 102, 100])
+    seen: list[tuple[int, int]] = []
+    frame = sm.wait_for_phase(
+        client, 100, 60, clock=clock, sleep=clock.sleep, on_change=lambda f, v: seen.append((f, v))
+    )
+    assert frame == 50
+    assert seen == [(20, 0), (40, 102), (50, 100)]
 
 
 def test_times_out_with_last_phase() -> None:
