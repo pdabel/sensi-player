@@ -93,3 +93,9 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   (268, 49) and (268, 698), the two **goals**. The game's code loads
   `$C1BCF8` with `lea` in about 30 places, so the address is fixed. A list of
   draw pointers at `$C1D63E` names all of them.
+- `runs/chaser.csv`, 16 Dec 2026, first ball-chaser run (about 60 s): with
+  the ball record at `$C1BCF8` and the controlled player read through
+  `team_a.controlled_player_ptr`, the bot closed on the ball and dribbled it
+  with the ball a median 5.7 pitch units from the player, and pushing up
+  moved it towards y 49. That is the ball record, and up is -y. Phases seen
+  besides 100/101/102/13: 4 just after the ball went out near (110, 25).
