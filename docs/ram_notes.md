@@ -107,3 +107,9 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   sprite's left edge. Phases: 1 ball out over the goal line, 3 once before a
   goal kick, 18 and 19 ball out over the left touchline (throw-in), 101 for a
   frame or two before each.
+- `runs/chaser_idle2.csv`, 16 Dec 2026: the kick-off after half time had the
+  ball at (304, 369), confirming the goal centre x of 304. Half time showed as
+  phase 0 for about 350 frames, then 102 until the kick-off. The script read
+  the team once at the start, so after half time, when the human flags swap
+  between the team blocks, it steered by the idle team's player. `score.team_a`
+  went 0 -> 1 at frame 5049 with the ball at (334, 692), the bottom goal.

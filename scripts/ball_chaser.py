@@ -97,7 +97,11 @@ def play(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
 ) -> int:
-    """Run the bot until ``seconds`` pass; returns how many decisions it made."""
+    """Run the bot until ``seconds`` pass; returns how many decisions it made.
+
+    With ``side`` "auto" the team is looked up on every frame, because the
+    team blocks swap human flags at half time.
+    """
     if ram_map.player_base is None:
         raise ValueError("RAM map has no player table base")
     writer = csv.writer(log) if log is not None else None
@@ -114,18 +118,28 @@ def play(
                 "stick",
                 "score_us",
                 "score_them",
+                "side",
             ]
         )
     end = clock() + seconds
     last: Joystick | None = None
     decisions = 0
     last_frame = -1
+    auto = False
     while clock() < end:
         sample = client.snapshot()
         if sample is None or sample.frame == last_frame:
             sleep(POLL_S)
             continue
         last_frame = sample.frame
+        if side == "auto" or auto:
+            auto = True
+            try:
+                side = human_side(sample)
+            except RuntimeError:
+                if side == "auto":
+                    sleep(POLL_S)
+                    continue
         state: GameState = build_state(
             sample.frame, sample.values, side, ram_map.player_base, ram_map.player_record_size
         )
@@ -148,6 +162,7 @@ def play(
                     stick_text(stick),
                     state.score_us,
                     state.score_them,
+                    side,
                 ]
             )
         sleep(POLL_S)
@@ -174,8 +189,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         while sample is None:
             sample = client.snapshot()
             time.sleep(POLL_S)
-        side = human_side(sample) if args.side == "auto" else args.side
-        print(f"Playing as team {side.upper()} for {args.seconds:.0f} s.")
+        side = args.side
+        first = human_side(sample) if side == "auto" else side
+        print(f"Playing as team {first.upper()} for {args.seconds:.0f} s.")
         log = args.csv.open("w", newline="") if args.csv else None
         try:
             n = play(client, bot, side, ram_map, args.seconds, log)

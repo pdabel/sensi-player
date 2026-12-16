@@ -83,7 +83,7 @@ def test_play_sends_only_changes_and_logs() -> None:
     assert client.sticks == [Joystick(right=True), Joystick(left=True)]
     rows = log.getvalue().splitlines()
     assert rows[0].startswith("frame,phase")
-    assert rows[1].endswith(",right,0,0")
+    assert rows[1].endswith(",right,0,0,a")
 
 
 def test_human_side() -> None:
@@ -95,3 +95,21 @@ def test_human_side() -> None:
     s.values["team_a.human_flag"] = 2
     assert bc.human_side(s) == "b"
     assert bc.stick_text(Joystick(up=True, fire=True)) == "up+fire"
+
+
+class SwappingClient(FakeClient):
+    """Human flags swap after two frames, as they do at half time."""
+
+    def snapshot(self) -> Sample:
+        s = super().snapshot()
+        if self.frame > 2:
+            s.values["team_a.human_flag"] = 2
+            s.values["team_b.human_flag"] = 1
+        return s
+
+
+def test_play_auto_follows_half_time_swap() -> None:
+    client, clock, log = SwappingClient(), Clock(), io.StringIO()
+    bc.play(client, BallChaser(), "auto", RAM, 0.2, log, clock=clock, sleep=clock.sleep)
+    sides = [row.rsplit(",", 1)[1] for row in log.getvalue().splitlines()[1:]]
+    assert sides[:2] == ["a", "a"] and set(sides[2:]) == {"b"}
