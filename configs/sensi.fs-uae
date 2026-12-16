@@ -1,0 +1,28 @@
+# FS-UAE 3.1.66 config for sensi-player.
+# The game picks its memory layout at boot. The RAM addresses in ram_map.yaml
+# assume A500 trapdoor slow RAM at $C00000, so keep 512 KB chip + 512 KB slow
+# and no fast RAM. Check option names against your 3.1.66 build.
+
+[fs-uae]
+amiga_model = A500
+chip_memory = 512
+slow_memory = 512
+fast_memory = 0
+
+# Your own copies; paths are relative to the repo root.
+kickstart_file = roms/kick13.rom
+floppy_drive_0 = roms/sensible-soccer-international-disk1.adf
+floppy_drive_1 = roms/sensible-soccer-international-disk2.adf
+
+# Player 1 joystick in port 1 (the game reads JOY1DAT for port 2 / player 1).
+joystick_port_1 = keyboard
+
+# Lua patch (emulator/README.md): telnet shell on 127.0.0.1:6800
+lua_shell = 1
+
+# Training speed: no frame limit, no audio
+warp_mode = 0
+window_hidden = 0
+
+# UAE debugger in the launching console, for verifying RAM addresses
+console_debugger = 1

@@ -1,0 +1,66 @@
+# Candidate RAM addresses for Sensible Soccer International Edition (Amiga).
+# Source: pdabel/sensi-untangled tools/disassembly/*.md (static analysis).
+# Every entry starts verified: false. Set it true only after checking it
+# against the screen in the emulator, and note how in docs/ram_notes.md.
+
+game:
+  title: Sensible Soccer International Edition
+  disk1_sha1: null   # fill in for the exact image you use
+  disk2_sha1: null
+memory_layout: a500_slow_ram   # 512 KB chip + 512 KB slow at $C00000
+
+ball:
+  x:      {addr: 0xC0EF84, type: s16, verified: false}
+  y:      {addr: 0xC0EF86, type: s16, verified: false}
+  z:      {addr: 0xC0EF88, type: s16, verified: false, note: "height; may double as keeper state"}
+  vz:     {addr: 0xC0EF8A, type: s16, verified: false}
+  vx:     {addr: 0xC0EF8C, type: s16, verified: false}
+  vy:     {addr: 0xC0EF90, type: s16, verified: false}
+  kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false}
+  in_goal_zone:      {addr: 0xC0EFAE, type: u16, verified: false}
+  goal_state:        {addr: 0xC0EFB2, type: u16, verified: false}
+  aftertouch_active: {addr: 0xC0EFBE, type: u16, verified: false}
+
+input:
+  fire_power_counter: {addr: 0xC0EF68, type: u16, verified: false}
+  direction_8way:     {addr: 0xC0EF6A, type: u16, verified: false}
+
+score:
+  # Conflict: ARCHITECTURE.md says score counters, BALL_PHYSICS.md says goal animation counter.
+  team_a: {addr: 0xC0EFCC, type: u16, verified: false, conflict: true}
+  team_b: {addr: 0xC0EFCE, type: u16, verified: false, conflict: true}
+
+match:
+  # Conflict: AI_STATE_MACHINE.md says match phase ($64 = normal play),
+  # BALL_PHYSICS.md says match frame counter.
+  phase:            {addr: 0xC0F8DC, type: u16, verified: false, conflict: true}
+  sub_state:        {addr: 0xC0F8DE, type: u16, verified: false}
+  team_in_possession_ptr: {addr: 0xC0F8BC, type: u32, verified: false}
+  ball_carrier_ptr: {addr: 0xC0F8C0, type: u32, verified: false}
+  possession_a:     {addr: 0xC12A7A, type: u16, verified: false}
+  possession_b:     {addr: 0xC12A7C, type: u16, verified: false}
+  possession_contested: {addr: 0xC12A7E, type: u16, verified: false}
+  clock: null       # not yet found
+
+teams:
+  block_size: 0x7A
+  a: {addr: 0xC0F7C2, verified: false}
+  b: {addr: 0xC0F83C, verified: false}
+  fields:
+    opposing_team_ptr:     {offset: 0x00, type: u32}
+    human_flag:            {offset: 0x04, type: u16}
+    player_array_ptr:      {offset: 0x0C, type: u32}
+    formation_index:       {offset: 0x18, type: u16}
+    controlled_player_ptr: {offset: 0x1C, type: u32}
+
+players:
+  base: 0xC07700
+  count: 22
+  record_size: 0x92
+  verified: false
+  fields:
+    heading:     {offset: 0x2C, type: u16, note: "64-direction"}
+    anim_frame:  {offset: 0x40, type: u16}
+    velocity:    {offset: 0x48, type: u16}
+    pitch_x: null   # not yet identified
+    pitch_y: null   # not yet identified
