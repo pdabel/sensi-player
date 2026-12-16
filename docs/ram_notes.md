@@ -99,3 +99,11 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   with the ball a median 5.7 pitch units from the player, and pushing up
   moved it towards y 49. That is the ball record, and up is -y. Phases seen
   besides 100/101/102/13: 4 just after the ball went out near (110, 25).
+- `runs/chaser_idle.csv`, 16 Dec 2026, 120 s against an idle human team: no
+  goal. Every shot crossed the bottom goal line between x 221 and 262 and
+  play restarted with the ball at (244, 664), a goal kick. The bot aimed at
+  the goal record's x 268; goal kicks from x 244 and 364 and the kick-off at
+  x 305 put the goal centre near x 304, so the record's x is probably the
+  sprite's left edge. Phases: 1 ball out over the goal line, 3 once before a
+  goal kick, 18 and 19 ball out over the left touchline (throw-in), 101 for a
+  frame or two before each.

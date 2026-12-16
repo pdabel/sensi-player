@@ -70,6 +70,16 @@ def _record_index(ptr: int, base: int, record_size: int) -> int | None:
     return k if rem == 0 and 0 <= k < 2 * PLAYERS_PER_TEAM else None
 
 
+GOAL_CENTRE_DX = 36
+"""Pitch units from a goal record's x to the goal mouth's centre.
+
+The goal records sit at x 268, but goal kicks are taken from x 244 and 364
+and the kick-off carrier stood at x 305, so the pitch centre line is near
+x 304. Shots aimed at x 268 all went wide of the left post
+(``runs/chaser_idle.csv``). Not yet checked against the screen.
+"""
+
+
 def build_state(
     frame: int,
     values: Mapping[str, int],
@@ -94,8 +104,8 @@ def build_state(
             _fixed(values, f"team_{human_side}.ctrl_x"),
             _fixed(values, f"team_{human_side}.ctrl_y"),
         )
-    top = Point(values["goal_top.x"], values["goal_top.y"])
-    bottom = Point(values["goal_bottom.x"], values["goal_bottom.y"])
+    top = Point(values["goal_top.x"] + GOAL_CENTRE_DX, values["goal_top.y"])
+    bottom = Point(values["goal_bottom.x"] + GOAL_CENTRE_DX, values["goal_bottom.y"])
     keeper = _own_keeper(values, my_record)
     own_goal = top if keeper is None or keeper.distance(top) < keeper.distance(bottom) else bottom
     return GameState(

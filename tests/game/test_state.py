@@ -41,13 +41,13 @@ def test_builds_positions_and_ends() -> None:
     assert s.me == Point(250.5, 300.0)
     assert s.ball == Point(300.25, 400.0)
     assert (s.my_record, s.carrier_record) == (3, 3)
-    assert s.own_goal == Point(268, 49) and s.attack_goal == Point(268, 698)
+    assert s.own_goal == Point(304, 49) and s.attack_goal == Point(304, 698)
     assert (s.score_us, s.score_them, s.in_play, s.i_have_ball) == (1, 2, True, True)
 
 
 def test_ends_follow_our_keeper_after_half_time() -> None:
     s = build_state(7, values(**{"player00.y": 670}), "a", BASE, SIZE)
-    assert s.attack_goal == Point(268, 49)
+    assert s.attack_goal == Point(304, 49)
 
 
 def test_no_controlled_player() -> None:

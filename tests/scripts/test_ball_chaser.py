@@ -83,7 +83,7 @@ def test_play_sends_only_changes_and_logs() -> None:
     assert client.sticks == [Joystick(right=True), Joystick(left=True)]
     rows = log.getvalue().splitlines()
     assert rows[0].startswith("frame,phase")
-    assert rows[1].endswith(",right")
+    assert rows[1].endswith(",right,0,0")
 
 
 def test_human_side() -> None:

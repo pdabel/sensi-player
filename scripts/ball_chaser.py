@@ -102,7 +102,20 @@ def play(
         raise ValueError("RAM map has no player table base")
     writer = csv.writer(log) if log is not None else None
     if writer is not None:
-        writer.writerow(["frame", "phase", "ball_x", "ball_y", "me_x", "me_y", "has", "stick"])
+        writer.writerow(
+            [
+                "frame",
+                "phase",
+                "ball_x",
+                "ball_y",
+                "me_x",
+                "me_y",
+                "has",
+                "stick",
+                "score_us",
+                "score_them",
+            ]
+        )
     end = clock() + seconds
     last: Joystick | None = None
     decisions = 0
@@ -133,6 +146,8 @@ def play(
                     "" if me is None else round(me.y, 1),
                     int(bot.has_ball(state)),
                     stick_text(stick),
+                    state.score_us,
+                    state.score_them,
                 ]
             )
         sleep(POLL_S)
