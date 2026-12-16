@@ -92,6 +92,16 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
             entry = {"addr": int(block["addr"]) + int(spec["offset"]), **spec}
             fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified"))))
 
+    players = data.get("players") or {}
+    if players.get("base") is not None:
+        base, size = int(players["base"]), int(players["record_size"])
+        for k in range(int(players["count"])):
+            for key, spec in (players.get("fields") or {}).items():
+                if spec is None:
+                    continue
+                entry = {"addr": base + k * size + int(spec["offset"]), **spec}
+                fields.append(_field(f"player{k:02d}.{key}", entry, bool(players.get("verified"))))
+
     regions = tuple(
         MemoryRegion(name=str(name), start=int(spec["start"]), size=int(spec["size"]))
         for name, spec in (data.get("regions") or {}).items()

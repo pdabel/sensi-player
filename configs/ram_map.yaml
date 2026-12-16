@@ -70,14 +70,21 @@ teams:
     formation_index:       {offset: 0x18, type: u16}
     controlled_player_ptr: {offset: 0x1C, type: u32}
 
+# Player records found at run time, 16 Dec 2026: match.ball_carrier_ptr and
+# the teams' controlled_player_ptr always point at 0xC1BF62 + 98*k, k = 0..21
+# (team B, the human side in that match, used k = 0..10). The pointer sits 18
+# bytes into the record, so records start at 0xC1BF50. In a kick-off dump each
+# record held a 16.16 position at +12/+16 and a copy at +40/+42 that looks
+# like a 4-4-2 formation. The static PLAYER_DATA.md layout ($C07700, 146
+# bytes) did not match. See docs/ram_notes.md.
 players:
-  base: 0xC07700
+  base: 0xC1BF50
   count: 22
-  record_size: 0x92
+  record_size: 98
+  pointer_offset: 18   # carrier/controlled pointers point here
   verified: false
   fields:
-    heading:     {offset: 0x2C, type: u16, note: "64-direction"}
-    anim_frame:  {offset: 0x40, type: u16}
-    velocity:    {offset: 0x48, type: u16}
-    pitch_x: null   # not yet identified
-    pitch_y: null   # not yet identified
+    x:        {offset: 12, type: s16}
+    y:        {offset: 16, type: s16}
+    home_x:   {offset: 40, type: s16, note: "formation spot? equal to x at kick-off"}
+    home_y:   {offset: 42, type: s16}

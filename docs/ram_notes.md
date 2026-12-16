@@ -36,3 +36,20 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   `$C0EF8C`/`$C0EF90` as 16.16 fixed-point x/y (their low words are 0).
   `$C1B0D0` = x + 16, `$C1BF2E` moved 1.6 times as far as x, `$C09820` read
   +40 / -40 after right / left.
+- `ram_probe.py` CSV, 16 Dec 2026, about 53 s of play from kick-off
+  (`runs/probe_m2.csv` on Paul's machine):
+  - `$C0EF90` is the ball's **pitch y** (449 at both kick-offs, 9 at one end),
+    with `$C0EF92` its fraction (16.16 fixed point). `$C0EF8A` holds the same
+    integer.
+  - `$C0EF86` is that y modulo 272, which matches a scrolling screen buffer 272
+    lines tall. It is not a screen or pitch coordinate.
+  - `$C0EF84`, `$C0EF88` and `$C0EF8C` hold one x value (16 to 249 in this run,
+    142 at kick-off), with `$C0EF8E` as the fraction. It never jumped when the
+    screen scrolled, but players' x in their records (below) runs 153 to 454,
+    so the two may use different origins. Not settled.
+  - `$C09820`/`$C09822`: the controlled player's facing, as (x, y) on a circle
+    of radius 40.
+  - `match.ball_carrier_ptr` and both teams' `controlled_player_ptr` only ever
+    pointed at `$C1BF62 + 98*k`, k = 0..21, which led to the player records in
+    `ram_map.yaml`.
+  - Score at `$C0EFCC`/`$C0EFCE` stayed 0 throughout, as expected with no goal.

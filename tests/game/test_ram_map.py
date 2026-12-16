@@ -45,3 +45,19 @@ def test_regions_are_parsed() -> None:
     assert regions["slow"].start == 0xC00000
     assert regions["slow"].contains(0xC0EF84)
     assert not regions["chip"].contains(0xC0EF84)
+
+
+def test_player_records_expand_to_fields() -> None:
+    from sensi_player.game.ram_map import parse_ram_map
+
+    m = parse_ram_map(
+        {
+            "players": {
+                "base": 0x100,
+                "count": 2,
+                "record_size": 10,
+                "fields": {"x": {"offset": 2, "type": "s16"}, "z": None},
+            }
+        }
+    )
+    assert [(f.name, f.addr) for f in m.fields] == [("player00.x", 0x102), ("player01.x", 0x10C)]
