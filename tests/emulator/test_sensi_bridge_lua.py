@@ -23,7 +23,10 @@ writes = {}
 uae = {
   peek_u16 = function(a) assert(a % 2 == 0, "odd peek"); return mem[a] or 0 end,
   write_config = function(s) writes[#writes + 1] = s; return "" end,
+  read_u16 = function(a) return hw[a] or 0 end,
+  read_u8 = function(a) return hw[a] or 255 end,
 }
+hw = {}
 """
 
 
@@ -180,3 +183,91 @@ def test_default_lua_prints_ball_position(tmp_path: Path) -> None:
         f"sensi: watching 3 addresses from {watch}",
         "sensi: frame=2 ball.x=100 ball.y=-10",
     ]
+
+
+def test_dump_writes_big_endian_bytes(tmp_path: Path) -> None:
+    out_file = tmp_path / "m.bin"
+    out = run_lua(
+        f"""
+        mem[0x100] = 0x1234; mem[0x102] = 0xABCD
+        for a = 0x104, 0x100 + 2 * 3000 - 2, 2 do mem[a] = a % 65536 end
+        print(sensi.dump("{out_file}", 0x100, 6000))
+        print(pcall(sensi.dump, "{out_file}", 0x101, 4))
+        """,
+        tmp_path,
+    )
+    lines = out.splitlines()
+    assert lines[0] == "6000"
+    assert lines[1].startswith("false")
+    data = out_file.read_bytes()
+    assert len(data) == 6000
+    assert data[:4] == bytes([0x12, 0x34, 0xAB, 0xCD])
+    assert data[5998:] == (0x100 + 5998).to_bytes(2, "big")
+
+
+def test_read_port1_decodes_joy1dat_and_fire(tmp_path: Path) -> None:
+    out = run_lua(
+        """
+        print(sensi.read_port1())
+        hw[0xDFF00C] = 0x0003; hw[0xBFE001] = 0x7F   -- right: bit 1 (bit 1 xor 0 = 0), fire low
+        print(sensi.read_port1())
+        hw[0xDFF00C] = 0x0001; hw[0xBFE001] = 0xFF   -- down: bit 1 xor bit 0
+        print(sensi.read_port1())
+        hw[0xDFF00C] = 0x0100                       -- up: bit 9 xor bit 8
+        print(sensi.read_port1())
+        hw[0xDFF00C] = 0x0200                       -- left and up
+        print(sensi.read_port1())
+        """,
+        tmp_path,
+    )
+    assert out.splitlines() == [
+        "0\t0\t0\t0\t0",
+        "0\t0\t0\t1\t1",
+        "0\t1\t0\t0\t0",
+        "1\t0\t0\t0\t0",
+        "1\t0\t1\t0\t0",
+    ]
+
+
+def test_records_only_changes_with_frame_numbers(tmp_path: Path) -> None:
+    rec = tmp_path / "r.txt"
+    run_lua(
+        f"""
+        sensi.record_open("{rec}")
+        on_uae_vsync()
+        hw[0xBFE001] = 0x7F; on_uae_vsync(); on_uae_vsync()
+        hw[0xBFE001] = 0xFF; hw[0xDFF00C] = 0x0003; on_uae_vsync()
+        """,
+        tmp_path,
+    )
+    lines = [ln for ln in rec.read_text().splitlines() if not ln.startswith("#")]
+    assert lines == ["1 0 0 0 0 0", "2 0 0 0 0 1", "4 0 0 0 1 0"]
+
+
+def test_replay_applies_events_on_their_frames(tmp_path: Path) -> None:
+    rec = tmp_path / "r.txt"
+    rec.write_text("# c\n2 0 0 0 0 1\n4 0 0 1 0 0\n4 0 0 0 1 0\n6 0 0 0 0 0\n")
+    out = run_lua(
+        f"""
+        print(sensi.load_replay("{rec}"), sensi.replay_left())
+        for f = 1, 7 do
+          local before = #writes
+          on_uae_vsync()
+          print(f, writes[before + 1] or "-", sensi.replay_left())
+        end
+        print(pcall(sensi.parse_replay, "5 0 0 0 0 0\\n3 0 0 0 0 0"))
+        """,
+        tmp_path,
+    )
+    lines = out.splitlines()
+    assert lines[:8] == [
+        "4\t4",
+        "1\t-\t4",
+        "2\tJOY2_FIRE_BUTTON 1\t3",
+        "3\t-\t3",
+        "4\tJOY2_RIGHT 1 JOY2_FIRE_BUTTON 0\t1",
+        "5\t-\t1",
+        "6\tJOY2_RIGHT 0\t0",
+        "7\t-\t0",
+    ]
+    assert lines[8].startswith("false")

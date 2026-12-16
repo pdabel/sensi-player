@@ -36,3 +36,12 @@ def test_team_fields_inherit_block_verification() -> None:
     }
     (field,) = parse_ram_map(data).fields
     assert (field.name, field.addr, field.verified) == ("team_a.flag", 0x104, True)
+
+
+def test_regions_are_parsed() -> None:
+    from sensi_player.game.ram_map import load_ram_map
+
+    regions = {r.name: r for r in load_ram_map().regions}
+    assert regions["slow"].start == 0xC00000
+    assert regions["slow"].contains(0xC0EF84)
+    assert not regions["chip"].contains(0xC0EF84)

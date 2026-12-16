@@ -46,7 +46,11 @@ The Lua diff is not vendored here yet; check its licence before adding it.
 
 - `sensi_bridge.lua`: per-frame RAM sampling and joystick input. The Python
   client loads it into its Lua shell state with `dofile()` (decision 0004).
-- `default.lua`: startup script. Loads `sensi_bridge.lua`, reads the watch
+- `sensi_bridge.lua` also dumps memory to a file (`sensi.dump`, for
+  `scripts/ram_search.py`) and records or replays port 1 joystick input from
+  boot (decision 0005).
+- `default.lua`: startup script. With `SENSI_RECORD` or `SENSI_REPLAY` set it
+  records or replays input from the first frame. Loads `sensi_bridge.lua`, reads the watch
   file (`SENSI_WATCH`, default `runs/ram_watch.txt`) and prints values such as
   `sensi: frame=50 ball.x=... ball.y=...` to stdout.
 

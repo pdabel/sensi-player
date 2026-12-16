@@ -8,6 +8,10 @@ game:
   disk1_sha1: null   # fill in for the exact image you use
   disk2_sha1: null
 memory_layout: a500_slow_ram   # 512 KB chip + 512 KB slow at $C00000
+# Where RAM sits on this machine; scripts/ram_search.py dumps these regions.
+regions:
+  chip: {start: 0x000000, size: 0x80000}
+  slow: {start: 0xC00000, size: 0x80000}
 
 ball:
   x:      {addr: 0xC0EF84, type: s16, verified: false}

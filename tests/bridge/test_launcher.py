@@ -68,3 +68,11 @@ def test_wait_for_port_times_out() -> None:
 def test_wait_for_port_notices_a_dead_emulator() -> None:
     with pytest.raises(RuntimeError, match="exited"):
         wait_for_port(_closed_port(), is_alive=lambda: False)
+
+
+def test_env_passes_record_and_replay_files(tmp_path: Path) -> None:
+    cfg = LaunchConfig(record_inputs=tmp_path / "r.txt", replay_inputs=tmp_path / "p.txt")
+    env = build_env(cfg, base={})
+    assert env["SENSI_RECORD"] == str(tmp_path / "r.txt")
+    assert env["SENSI_REPLAY"] == str(tmp_path / "p.txt")
+    assert "SENSI_RECORD" not in build_env(LaunchConfig(), base={})

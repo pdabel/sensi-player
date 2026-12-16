@@ -31,11 +31,24 @@ class RamField:
 
 
 @dataclass(frozen=True)
+class MemoryRegion:
+    """A block of RAM on the emulated machine, e.g. chip RAM at $000000."""
+
+    name: str
+    start: int
+    size: int
+
+    def contains(self, addr: int) -> bool:
+        return self.start <= addr < self.start + self.size
+
+
+@dataclass(frozen=True)
 class RamMap:
     fields: tuple[RamField, ...]
     disk1_sha1: str | None
     disk2_sha1: str | None
     memory_layout: str
+    regions: tuple[MemoryRegion, ...] = ()
 
     def get(self, name: str) -> RamField:
         for f in self.fields:
@@ -79,8 +92,13 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
             entry = {"addr": int(block["addr"]) + int(spec["offset"]), **spec}
             fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified"))))
 
+    regions = tuple(
+        MemoryRegion(name=str(name), start=int(spec["start"]), size=int(spec["size"]))
+        for name, spec in (data.get("regions") or {}).items()
+    )
     game = data.get("game") or {}
     return RamMap(
+        regions=regions,
         fields=tuple(fields),
         disk1_sha1=game.get("disk1_sha1"),
         disk2_sha1=game.get("disk2_sha1"),

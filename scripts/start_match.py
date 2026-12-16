@@ -1,0 +1,146 @@
+"""Start a match with no hands on the keyboard, by replaying input recorded from boot.
+
+Record once (you drive the menus):
+
+    python scripts/start_match.py --record --fs-uae ~/fs-uae/fs-uae
+
+FS-UAE boots; use the joystick (or keys) to get to kickoff, stop touching
+anything once the players line up, wait two seconds and close FS-UAE. The
+presses are saved to configs/match_start.inputs.
+
+Replay (hands off):
+
+    python scripts/start_match.py --fs-uae ~/fs-uae/fs-uae
+
+FS-UAE boots, the recording plays, and the script waits until the match phase
+reads normal play, then leaves the emulator running for ram_probe.py or
+ram_search.py. See decision 0005 for why this replays from a cold boot.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from sensi_player.bridge.client import BridgeClient
+from sensi_player.bridge.inputs import load_inputs, summarize
+from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
+from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell
+from sensi_player.bridge.watch import WatchEntry, write_watch
+from sensi_player.game.ram_map import RamField, load_ram_map
+
+BRIDGE_LUA = REPO_ROOT / "emulator" / "sensi_bridge.lua"
+DEFAULT_INPUTS = REPO_ROOT / "configs" / "match_start.inputs"
+PHASE_FIELD = "match.phase"
+PLAY_PHASE = 100  # $64, "normal play" (AI_STATE_MACHINE.md; seen in play 16 Dec 2026)
+POLL_S = 0.25
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--record", action="store_true", help="record your menu presses instead")
+    p.add_argument("--inputs", type=Path, default=DEFAULT_INPUTS)
+    p.add_argument("--fs-uae", type=Path, default=Path("fs-uae"), help="patched fs-uae binary")
+    p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
+    p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
+    p.add_argument("--phase", type=int, default=PLAY_PHASE, help="match phase that means play")
+    p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for kickoff")
+    p.add_argument("--exit", action="store_true", help="close FS-UAE once play starts")
+    p.add_argument("--host", default=DEFAULT_HOST)
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    return p.parse_args(argv)
+
+
+def wait_for_phase(
+    client: BridgeClient,
+    phase: int,
+    timeout_s: float,
+    is_alive: Callable[[], bool] = lambda: True,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Block until the watched phase reads ``phase``; returns that shell frame.
+
+    Raises TimeoutError if it never does, which usually means the replay
+    drifted out of step with the menus (see decision 0005).
+    """
+    deadline = clock() + timeout_s
+    while True:
+        if not is_alive():
+            raise RuntimeError("FS-UAE exited before the match started")
+        sample = client.snapshot()
+        if sample is not None and sample.values[PHASE_FIELD] == phase:
+            return sample.frame
+        if clock() >= deadline:
+            seen = "nothing" if sample is None else str(sample.values[PHASE_FIELD])
+            raise TimeoutError(f"{PHASE_FIELD} never read {phase} in {timeout_s:.0f} s ({seen})")
+        sleep(POLL_S)
+
+
+def record(args: argparse.Namespace) -> int:
+    args.inputs.parent.mkdir(parents=True, exist_ok=True)
+    cfg = LaunchConfig(
+        fs_uae=args.fs_uae,
+        config=args.config,
+        shell_port=args.port,
+        print_every=0,
+        record_inputs=args.inputs,
+    )
+    print("Recording. Drive the menus to kickoff, then hands off for 2 s and close FS-UAE.")
+    proc = launch(cfg)
+    try:
+        proc.wait()
+    except KeyboardInterrupt:
+        proc.terminate()
+        proc.wait(timeout=10)
+    summary = summarize(load_inputs(args.inputs))
+    print(f"Saved {args.inputs}: {summary.describe()}")
+    return 0
+
+
+def replay(args: argparse.Namespace) -> int:
+    if not args.inputs.exists():
+        raise SystemExit(f"{args.inputs} not found; record it first with --record")
+    print(f"Replaying {args.inputs}: {summarize(load_inputs(args.inputs)).describe()}")
+    phase: RamField = load_ram_map(args.ram_map).get(PHASE_FIELD)
+    entries = [WatchEntry(phase.name, phase.addr, phase.type)]
+    watch = write_watch(entries, REPO_ROOT / "runs" / "start_match_watch.txt")
+    cfg = LaunchConfig(
+        fs_uae=args.fs_uae,
+        config=args.config,
+        shell_port=args.port,
+        print_every=0,
+        replay_inputs=args.inputs,
+    )
+    proc: subprocess.Popen[bytes] = launch(cfg)
+
+    def alive() -> bool:
+        return proc.poll() is None
+
+    wait_for_port(args.port, args.host, is_alive=alive)
+    with LuaShell.connect(args.host, args.port) as shell:
+        client = BridgeClient(shell)
+        client.load_bridge(BRIDGE_LUA)
+        client.load_watch(watch, entries)
+        frame = wait_for_phase(client, args.phase, args.timeout, is_alive=alive)
+    print(f"Match is in play ({PHASE_FIELD} = {args.phase}) at shell frame {frame}.")
+    if args.exit:
+        proc.terminate()
+        proc.wait(timeout=10)
+        return 0
+    print("FS-UAE stays open for ram_probe.py or ram_search.py; close it when done.")
+    proc.wait()
+    return 0
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    return record(args) if args.record else replay(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

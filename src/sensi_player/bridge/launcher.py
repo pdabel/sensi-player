@@ -32,6 +32,8 @@ class LaunchConfig:
     workdir: Path = REPO_ROOT
     shell_port: int = DEFAULT_PORT
     print_every: int = 50
+    record_inputs: Path | None = None
+    replay_inputs: Path | None = None
     extra_options: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -55,6 +57,10 @@ def build_env(cfg: LaunchConfig, base: Mapping[str, str] | None = None) -> dict[
     env["SENSI_PRINT_EVERY"] = str(cfg.print_every)
     if cfg.watch_file is not None:
         env["SENSI_WATCH"] = str(cfg.watch_file.resolve())
+    if cfg.record_inputs is not None:
+        env["SENSI_RECORD"] = str(cfg.record_inputs.resolve())
+    if cfg.replay_inputs is not None:
+        env["SENSI_REPLAY"] = str(cfg.replay_inputs.resolve())
     return env
 
 
