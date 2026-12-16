@@ -11,7 +11,8 @@ def test_repo_ram_map_flattens_groups_and_teams() -> None:
     ram = load_ram_map()
     assert ram.get("ball.x").addr == 0xC0EF84
     assert ram.get("ball.x").type == "s16"
-    assert ram.get("score.team_a").conflict
+    assert ram.get("match.phase").conflict
+    assert ram.get("score.team_b").verified
     assert ram.get("team_b.controlled_player_ptr").addr == 0xC0F83C + 0x1C
     assert ram.memory_layout == "a500_slow_ram"
     names = [f.name for f in ram.fields]
