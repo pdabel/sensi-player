@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import pytest
+
+from sensi_player.game.state import GameState, Point, build_state
+
+BASE = 0xC1BEE2
+SIZE = 98
+
+
+def values(**over: int) -> dict[str, int]:
+    v = {
+        "team_a.controlled_player_ptr": BASE + 3 * SIZE,
+        "team_b.controlled_player_ptr": BASE + 15 * SIZE,
+        "team_a.ctrl_x": 250,
+        "team_a.ctrl_x_frac": 32768,
+        "team_a.ctrl_y": 300,
+        "team_a.ctrl_y_frac": 0,
+        "goal_top.x": 268,
+        "goal_top.y": 49,
+        "goal_bottom.x": 268,
+        "goal_bottom.y": 698,
+        "player00.x": 270,
+        "player00.y": 80,
+        "player11.x": 270,
+        "player11.y": 660,
+        "ball.x": 300,
+        "ball.x_frac": 16384,
+        "ball.y": 400,
+        "match.phase": 100,
+        "match.ball_carrier_ptr": BASE + 3 * SIZE,
+        "score.team_a": 1,
+        "score.team_b": 2,
+    }
+    v.update(over)
+    return v
+
+
+def test_builds_positions_and_ends() -> None:
+    s = build_state(7, values(), "a", BASE, SIZE)
+    assert s.me == Point(250.5, 300.0)
+    assert s.ball == Point(300.25, 400.0)
+    assert (s.my_record, s.carrier_record) == (3, 3)
+    assert s.own_goal == Point(268, 49) and s.attack_goal == Point(268, 698)
+    assert (s.score_us, s.score_them, s.in_play, s.i_have_ball) == (1, 2, True, True)
+
+
+def test_ends_follow_our_keeper_after_half_time() -> None:
+    s = build_state(7, values(**{"player00.y": 670}), "a", BASE, SIZE)
+    assert s.attack_goal == Point(268, 49)
+
+
+def test_no_controlled_player() -> None:
+    s = build_state(7, values(**{"team_a.controlled_player_ptr": 0}), "a", BASE, SIZE)
+    assert s.me is None and not s.i_have_ball
+    assert isinstance(s, GameState)
+
+
+def test_bad_side() -> None:
+    with pytest.raises(ValueError):
+        build_state(0, values(), "c", BASE, SIZE)

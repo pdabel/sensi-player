@@ -3,6 +3,7 @@
 - `ram_probe.py`: print the addresses in `configs/ram_map.yaml` live from a running FS-UAE, to compare with the screen. `--csv` logs every frame, `--fire` presses fire, `--launch` starts FS-UAE first. Run with `--help`.
 - `start_match.py`: start a match hands-free. `--record` saves your menu presses from boot to `configs/match_start.inputs`; without it the presses replay and the script waits for normal play (decision 0005).
 - `ram_search.py`: find unknown addresses by dumping all RAM and narrowing candidates, like a cheat finder. See below.
+- `ball_chaser.py`: the milestone 2 bot. Runs at the ball, dribbles at goal and shoots, through `game/state.py` and `bots/ball_chaser.py`.
 - `make_states.py` (milestone 3): build the pool of save states used by `SensiEnv.reset()`.
 
 ## Finding an address with ram_search.py

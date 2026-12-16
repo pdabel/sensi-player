@@ -50,6 +50,8 @@ class RamMap:
     disk2_sha1: str | None
     memory_layout: str
     regions: tuple[MemoryRegion, ...] = ()
+    player_base: int | None = None  # address of player record 0
+    player_record_size: int = 0
 
     def get(self, name: str) -> RamField:
         for f in self.fields:
@@ -103,7 +105,10 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
         for name, spec in (data.get("regions") or {}).items()
     )
     game = data.get("game") or {}
+    players = data.get("players") or {}
     return RamMap(
+        player_base=int(players["base"]) if players.get("base") is not None else None,
+        player_record_size=int(players.get("record_size", 0)),
         regions=regions,
         fields=tuple(fields),
         disk1_sha1=game.get("disk1_sha1"),
