@@ -52,4 +52,6 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - `match.ball_carrier_ptr` and both teams' `controlled_player_ptr` only ever
     pointed at `$C1BF62 + 98*k`, k = 0..21, which led to the player records in
     `ram_map.yaml`.
-  - Score at `$C0EFCC`/`$C0EFCE` stayed 0 throughout, as expected with no goal.
+  - Score at `$C0EFCC`/`$C0EFCE` stayed 0 throughout, yet phase went back to
+    102 with the ball at (127, 449) near frame 1320. If that was a goal, these
+    are not the score.
