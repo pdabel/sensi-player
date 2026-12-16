@@ -103,3 +103,11 @@ def test_snapshot_loads_from_files(tmp_path: Path) -> None:
     snapshot_path(tmp_path, "k", SLOW).write_bytes(b"\0\0")
     with pytest.raises(ValueError, match="expected"):
         Snapshot.load(tmp_path, "k", REGIONS)
+
+
+def test_word_values_ignore_search_width() -> None:
+    s = RamSearch(REGIONS, width=1, signed=True)
+    s.add(snap("a", {}, {0x6: 0xFFFE}))
+    assert s.word_values(0xC00006) == [-2]
+    with pytest.raises(ValueError, match="odd"):
+        s.word_values(0xC00007)

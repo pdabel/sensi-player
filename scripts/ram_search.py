@@ -187,6 +187,19 @@ class SearchShell(cmd.Cmd):
         if self.search.count() > limit:
             self.say(f"... {self.search.count() - limit} more")
 
+    def do_peek(self, arg: str) -> None:
+        """peek ADDR [WORDS]: words from ADDR on in every dump, to see a struct (default 16)."""
+        words = arg.split()
+        if not words:
+            raise ValueError("usage: peek 0xc0ef84 16")
+        start = parse_int(words[0]) & ~1
+        count = parse_int(words[1]) if len(words) > 1 else 16
+        labels = [s.label for s in self.search.history]
+        self.say("addr      " + " ".join(f"{label:>8}" for label in labels))
+        for addr in range(start, start + 2 * count, 2):
+            vals = " ".join(f"{v:>8}" for v in self.search.word_values(addr))
+            self.say(f"{addr:#08x}  {vals}")
+
     def do_save(self, arg: str) -> None:
         """save [name]: write candidates and values to runs/search/<session>/<name>.csv."""
         path = self.folder / f"{arg.strip() or 'candidates'}.csv"

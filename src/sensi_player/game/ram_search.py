@@ -148,6 +148,17 @@ class RamSearch:
         offset = np.array([addr - r.start], dtype=np.int64)
         return [int(self._values(s, r, offset)[0]) for s in self.history]
 
+    def word_values(self, addr: int) -> list[int]:
+        """The 16-bit word at an even ``addr`` in every dump, whatever this search's width."""
+        if addr % 2:
+            raise ValueError(f"word at odd address {addr:#x}")
+        r = self._region_of(addr)
+        dtype = _dtype(2, self.signed)
+        return [
+            int(np.frombuffer(s.data[r.name], dtype=np.uint8).view(dtype)[(addr - r.start) // 2])
+            for s in self.history
+        ]
+
     def write_csv(self, out: TextIO, limit: int | None = None) -> int:
         """Candidates with their value in each dump, for sharing or a later look."""
         writer = csv.writer(out)

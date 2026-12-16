@@ -105,3 +105,15 @@ def test_parse_helpers() -> None:
     assert [r.name for r in rs.pick_regions(REGIONS, ["slow"])] == ["slow"]
     with pytest.raises(SystemExit):
         rs.pick_regions(REGIONS, ["fast"])
+
+
+def test_peek_shows_words_in_every_dump(tmp_path: Path) -> None:
+    shell, client, out = make_shell(tmp_path)
+    client.mem[0xC00002] = 5
+    shell.onecmd("snap a")
+    client.mem[0xC00002] = 6
+    shell.onecmd("snap b")
+    shell.onecmd("peek 0xc00002 2")
+    lines = out.getvalue().splitlines()
+    assert lines[-2] == "0xc00002         5        6"
+    assert lines[-1].startswith("0xc00004")
