@@ -37,5 +37,7 @@ UAE's `cfgfile_modify`, which passes `NAME value` pairs to
   releases the stick first.
 - A shell command holds the patch's global Lua lock, which also blocks the
   vsync hook, so commands must stay short.
+- FS-UAE must be built with `CPPFLAGS=-DLUA_UNSAFE`, because the bundled Lua
+  is sandboxed and otherwise lacks `dofile`, `io` and `os`.
 - The C socket patch (decision 0001) can replace this later without changes
   above `bridge/`.

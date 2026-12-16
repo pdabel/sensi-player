@@ -13,8 +13,12 @@ to this code only over a socket or the Lua shell.
    git clone https://github.com/FrodeSolheim/fs-uae.git
    cd fs-uae && git checkout v3.1.66
    git apply /path/to/fs-uae-lua.diff     # from the tetracorp guide
-   ./bootstrap && ./configure --enable-lua && make
+   ./bootstrap && ./configure --enable-lua CPPFLAGS="-DLUA_UNSAFE" && make
    ```
+
+   `LUA_UNSAFE` matters: FS-UAE's bundled Lua 5.2 is sandboxed, and without
+   it `dofile`, `io` and `os` do not exist (`lua/src/linit.c`,
+   `lua/src/lbaselib.c`). The bridge needs all three.
 
    Set `lua_shell = 1` (already in `configs/sensi.fs-uae`) and connect with
    `telnet 127.0.0.1 6800`. A `default.lua` in the working directory loads at
@@ -36,11 +40,16 @@ The Lua diff is not vendored here yet; check its licence before adding it.
 Both are tested under a stock Lua 5.2 (FS-UAE 3.1.66 bundles 5.2.1) with a fake
 `uae` table: `tests/emulator/`. Install `lua5.2` to run those tests.
 
-## Not yet checked in FS-UAE
+## Checked in FS-UAE (16 Dec 2026, Linux, built-in AROS ROM, no game)
 
-These come from reading the patch and FS-UAE source, not from a run:
+- The patch applies cleanly to v3.1.66 and builds with the line above.
+- `--uae_lua=<file>` loads `default.lua`, which prints each frame.
+- The Python client connects, `dofile()`s the bridge into its shell state,
+  and reads sampled rows every frame.
+- `JOY2_*` events reach game port 1: JOY1DAT bits 0/1/8/9 follow the four
+  directions and CIA-A PRA bit 7 goes low on fire.
+- `uae.peek_u16()` does not decode custom chip or CIA registers (it returned
+  `$FFFF` for CIA-A). Use it for RAM only; `uae.read_u16()`/`read_u8()` read
+  hardware registers.
 
-- `--uae_lua=<file>` loads `default.lua` through UAE's `lua` option.
-- `JOY2_*` input events reach game port 1 through `uae.write_config`.
-- `dofile()` and `io.open()` work in the shell state (`luaL_openlibs` suggests so).
-- `uae.peek_u16()` reads slow RAM at `$C00000`.
+Still to check with the game: the slow RAM addresses in `ram_map.yaml`.
