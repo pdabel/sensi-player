@@ -241,7 +241,7 @@ def test_records_only_changes_with_frame_numbers(tmp_path: Path) -> None:
         tmp_path,
     )
     lines = [ln for ln in rec.read_text().splitlines() if not ln.startswith("#")]
-    assert lines == ["1 0 0 0 0 0", "2 0 0 0 0 1", "4 0 0 0 1 0"]
+    assert lines == ["1 0 0 0 0 0 0", "2 0 0 0 0 1 0", "4 0 0 0 1 0 0"]
 
 
 def test_replay_applies_events_on_their_frames(tmp_path: Path) -> None:
@@ -271,3 +271,27 @@ def test_replay_applies_events_on_their_frames(tmp_path: Path) -> None:
         "7\t-\t0",
     ]
     assert lines[8].startswith("false")
+
+
+def test_left_mouse_is_recorded_and_replayed(tmp_path: Path) -> None:
+    rec = tmp_path / "r.txt"
+    run_lua(
+        f"""
+        sensi.record_open("{rec}")
+        on_uae_vsync()
+        hw[0xBFE001] = 0xBF; on_uae_vsync()   -- bit 6 low: left button down
+        hw[0xBFE001] = 0xFF; on_uae_vsync()
+        """,
+        tmp_path,
+    )
+    lines = [ln for ln in rec.read_text().splitlines() if not ln.startswith("#")]
+    assert lines == ["1 0 0 0 0 0 0", "2 0 0 0 0 0 1", "3 0 0 0 0 0 0"]
+    out = run_lua(
+        f"""
+        sensi.load_replay("{rec}")
+        for f = 1, 4 do on_uae_vsync() end
+        for _, w in ipairs(writes) do print(w) end
+        """,
+        tmp_path,
+    )
+    assert out.splitlines() == ["JOY1_FIRE_BUTTON 1", "JOY1_FIRE_BUTTON 0"]

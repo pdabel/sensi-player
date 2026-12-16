@@ -21,8 +21,12 @@ and replay it on the next boot:
   before the first frame, so its frame counter means the same emulated moment
   on every cold boot. Telnet connects later and at a variable time.
 - Recording reads what the game reads (JOY1DAT and CIA-A fire), so keyboard,
-  real stick and bridge input are all captured the same way.
-- The file is plain text, `frame up down left right fire` per change, in
+  real stick and bridge input are all captured the same way. It also records
+  the left mouse button (CIA-A PRA bit 6), because the Paradox cracktro on
+  the cracked disk waits for a click before the game loads. Replay presses it
+  with the `JOY1_FIRE_BUTTON` input event (port 0 fire / mouse 1 left).
+  Keyboard keys are not recorded.
+- The file is plain text, `frame up down left right fire mouse` per change, in
   `configs/match_start.inputs`. It holds no game data, so it may be committed.
 - `scripts/start_match.py` replays it and waits until `match.phase` reads 100
   (normal play) before handing the emulator on.

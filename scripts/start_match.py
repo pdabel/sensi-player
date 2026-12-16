@@ -4,9 +4,10 @@ Record once (you drive the menus):
 
     python scripts/start_match.py --record --fs-uae ~/fs-uae/fs-uae
 
-FS-UAE boots; use the joystick (or keys) to get to kickoff, stop touching
-anything once the players line up, wait two seconds and close FS-UAE. The
-presses are saved to configs/match_start.inputs.
+FS-UAE boots; click the left mouse button to leave the cracktro, then use
+the joystick (or keys mapped to it) to get to kickoff. Other keyboard keys
+are not recorded. Stop touching anything once the players line up, wait two
+seconds and close FS-UAE. The presses are saved to configs/match_start.inputs.
 
 Replay (hands off):
 

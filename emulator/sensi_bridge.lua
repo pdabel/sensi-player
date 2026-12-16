@@ -33,10 +33,15 @@ sensi.applied = {0, 0, 0, 0, 0}  -- what the emulator was last told
 sensi.queue = {}        -- timed input steps: {u, d, l, r, f, frames}
 sensi.queue_active = false
 sensi.sampling = true
-sensi.replay = {}       -- recorded input events: {frame, u, d, l, r, f}
+sensi.replay = {}       -- recorded input events: {frame, u, d, l, r, f, mouse}
 sensi.replay_pos = 1    -- next event in sensi.replay
 sensi.recorder = nil    -- open file while recording port 1 input
-sensi.recorded = nil    -- last recorded {u, d, l, r, f}
+sensi.recorded = nil    -- last recorded {u, d, l, r, f, mouse}
+-- Left mouse button (port 0 fire). Only replay drives it: the cracktro on
+-- the cracked disk waits for a click before the game loads.
+sensi.mouse_wanted = 0
+sensi.mouse_applied = 0
+sensi.MOUSE_EVENT = "JOY1_FIRE_BUTTON"  -- inputevents.def: Joy1 fire / mouse 1 left
 
 local INPUT_NAMES = {"UP", "DOWN", "LEFT", "RIGHT", "FIRE_BUTTON"}
 local TYPES = {u8 = true, s8 = true, u16 = true, s16 = true, u32 = true, s32 = true}
@@ -258,13 +263,20 @@ function sensi.read_port1()
   return up, down, left, right, fire
 end
 
--- Record port 1 input changes to a file, one "frame u d l r f" line each.
+-- Left mouse button in port 0: CIA-A PRA bit 6, active low. Returns 0/1.
+function sensi.read_mouse_left()
+  local pra = uae.read_u8(0xBFE001) or 255
+  return 1 - bit_of(pra, 6)
+end
+
+-- Record port 1 input and the left mouse button to a file, one
+-- "frame u d l r f mouse" line per change.
 -- Frames count from this Lua state's load, so a recording made by default.lua
 -- (loaded at emulator start) replays at the same moments after a cold boot.
 function sensi.record_open(path)
   local f, err = io.open(path, "w")
   if not f then error("cannot open record file: " .. tostring(err)) end
-  f:write("# frame up down left right fire (port 1, frames from emulator start)\n")
+  f:write("# frame up down left right fire mouse (frames from emulator start)\n")
   f:flush()
   sensi.recorder = f
   sensi.recorded = nil
@@ -274,22 +286,24 @@ end
 function sensi.record_frame()
   if sensi.recorder == nil then return end
   local now = {sensi.read_port1()}
+  now[6] = sensi.read_mouse_left()
   local last = sensi.recorded
   local changed = last == nil
   if not changed then
-    for i = 1, 5 do
+    for i = 1, 6 do
       if now[i] ~= last[i] then changed = true end
     end
   end
   if changed then
-    sensi.recorder:write(string.format("%d %d %d %d %d %d\n", sensi.frame,
-      now[1], now[2], now[3], now[4], now[5]))
+    sensi.recorder:write(string.format("%d %d %d %d %d %d %d\n", sensi.frame,
+      now[1], now[2], now[3], now[4], now[5], now[6]))
     sensi.recorder:flush()
     sensi.recorded = now
   end
 end
 
--- Parse a recording ("frame u d l r f" lines, # comments) into events.
+-- Parse a recording ("frame u d l r f [mouse]" lines, # comments) into
+-- events. Mouse is optional so recordings from before it was added still load.
 function sensi.parse_replay(text)
   local events = {}
   local previous = -1
@@ -298,11 +312,11 @@ function sensi.parse_replay(text)
     if string.match(body, "%S") then
       local nums = {}
       for word in string.gmatch(body, "%S+") do nums[#nums + 1] = tonumber(word) end
-      if #nums ~= 6 then error("bad replay line: " .. line) end
+      if #nums ~= 6 and #nums ~= 7 then error("bad replay line: " .. line) end
       if nums[1] == nil or nums[1] < previous then error("frames out of order: " .. line) end
       previous = nums[1]
       events[#events + 1] = {nums[1], bit01(nums[2]), bit01(nums[3]), bit01(nums[4]),
-                             bit01(nums[5]), bit01(nums[6])}
+                             bit01(nums[5]), bit01(nums[6]), bit01(nums[7] or 0)}
     end
   end
   return events
@@ -328,7 +342,15 @@ local function replay_step()
     local ev = sensi.replay[sensi.replay_pos]
     if ev == nil or ev[1] > sensi.frame then return end
     sensi.wanted = {ev[2], ev[3], ev[4], ev[5], ev[6]}
+    sensi.mouse_wanted = ev[7]
     sensi.replay_pos = sensi.replay_pos + 1
+  end
+end
+
+local function apply_mouse()
+  if sensi.mouse_wanted ~= sensi.mouse_applied then
+    uae.write_config(sensi.MOUSE_EVENT .. " " .. sensi.mouse_wanted)
+    sensi.mouse_applied = sensi.mouse_wanted
   end
 end
 
@@ -337,6 +359,7 @@ function sensi.on_frame()
   sensi.frame = sensi.frame + 1
   replay_step()
   sensi.apply_input()
+  apply_mouse()
   sensi.record_frame()
   if sensi.sampling and #sensi.watch > 0 then
     local row = sensi.sample()
