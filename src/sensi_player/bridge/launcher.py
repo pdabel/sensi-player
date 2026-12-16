@@ -49,6 +49,9 @@ def build_command(cfg: LaunchConfig) -> list[str]:
 
 def build_env(cfg: LaunchConfig, base: Mapping[str, str] | None = None) -> dict[str, str]:
     env = dict(os.environ if base is None else base)
+    # SDL 2.32's HIDAPI joystick driver corrupts the heap under FS-UAE 3.1.66 on
+    # macOS when a USB HID stick is attached (crash in hid_report_callback).
+    env.setdefault("SDL_JOYSTICK_HIDAPI", "0")
     env["SENSI_PRINT_EVERY"] = str(cfg.print_every)
     if cfg.watch_file is not None:
         env["SENSI_WATCH"] = str(cfg.watch_file.resolve())

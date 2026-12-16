@@ -25,6 +25,10 @@ to this code only over a socket or the Lua shell.
      CXXFLAGS="-g -O2 -std=gnu++14 -Wno-c++11-narrowing -Wno-register"
    ```
 
+   On macOS with Homebrew SDL 2.32 and a USB HID joystick plugged in, FS-UAE
+   crashes at startup inside SDL's HIDAPI driver. Run it with
+   `SDL_JOYSTICK_HIDAPI=0` (the Python launcher sets this for you).
+
    `LUA_UNSAFE` matters: FS-UAE's bundled Lua 5.2 is sandboxed, and without
    it `dofile`, `io` and `os` do not exist (`lua/src/linit.c`,
    `lua/src/lbaselib.c`). The bridge needs all three.

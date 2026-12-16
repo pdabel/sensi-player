@@ -27,7 +27,13 @@ def test_command_loads_default_lua_and_sets_port(tmp_path: Path) -> None:
 def test_env_passes_watch_file_and_print_rate(tmp_path: Path) -> None:
     cfg = LaunchConfig(watch_file=tmp_path / "w.txt", print_every=10)
     env = build_env(cfg, base={"HOME": "/h"})
-    assert env == {"HOME": "/h", "SENSI_PRINT_EVERY": "10", "SENSI_WATCH": str(tmp_path / "w.txt")}
+    assert env == {
+        "HOME": "/h",
+        "SDL_JOYSTICK_HIDAPI": "0",
+        "SENSI_PRINT_EVERY": "10",
+        "SENSI_WATCH": str(tmp_path / "w.txt"),
+    }
+    assert build_env(cfg, base={"SDL_JOYSTICK_HIDAPI": "1"})["SDL_JOYSTICK_HIDAPI"] == "1"
     assert "SENSI_WATCH" not in build_env(LaunchConfig(), base={})
 
 
