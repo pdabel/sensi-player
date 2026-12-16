@@ -26,3 +26,13 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   line up and wait, 100 from frame 7974 right after fire took the kick-off.
   So 102 = waiting for kick-off and 100 = ball in play; not yet checked for
   goals, half-time or throw-ins.
+- `ram_search.py`, 16 Dec 2026, slow RAM only, stick moved left/right while
+  (Paul saw) the goalkeeper held the ball: x, the value at `$C0EF84`, went
+  151 -> 191 -> 114 -> 191. The same value sits at `$C0EF88`, `$C0EF8C`,
+  `$C0EF94`, `$C0EF98`, `$C0EF9C`, `$C0EFA0`, `$C0EFA4` and `$C0EFA8`. Between
+  them `$C0EF86`/`$C0EF96`/`$C0EFA2` read 177 and `$C0EF8A`/`$C0EF90`/`$C0EF9A`/
+  `$C0EF9E`/`$C0EFA6`/`$C0EFAA` read 449, so the static layout (x, y, z, vz,
+  vx, vy) does not fit. Guess: 177 is screen y and 449 is pitch y, with
+  `$C0EF8C`/`$C0EF90` as 16.16 fixed-point x/y (their low words are 0).
+  `$C1B0D0` = x + 16, `$C1BF2E` moved 1.6 times as far as x, `$C09820` read
+  +40 / -40 after right / left.

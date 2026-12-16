@@ -25,6 +25,19 @@ ball:
   goal_state:        {addr: 0xC0EFB2, type: u16, verified: false}
   aftertouch_active: {addr: 0xC0EFBE, type: u16, verified: false}
 
+# Unexplained addresses that moved with the stick in ram_search.py (16 Dec
+# 2026, keeper holding the ball). Logged by ram_probe.py to work out what
+# they are; see docs/ram_notes.md.
+candidates:
+  ef8a:  {addr: 0xC0EF8A, type: s16, verified: false, note: "449 while ball y read 177"}
+  ef8e:  {addr: 0xC0EF8E, type: u16, verified: false, note: "low word if ef8c is 16.16 fixed point"}
+  ef92:  {addr: 0xC0EF92, type: u16, verified: false, note: "low word if ef90 is 16.16 fixed point"}
+  b0d0:  {addr: 0xC1B0D0, type: s16, verified: false, note: "ball.x + 16"}
+  bf2e:  {addr: 0xC1BF2E, type: s16, verified: false, note: "moves 1.6x ball.x"}
+  bf38:  {addr: 0xC1BF38, type: s16, verified: false}
+  dir_x: {addr: 0xC09820, type: s16, verified: false, note: "+40 right, -40 left"}
+  dir_y: {addr: 0xC09822, type: s16, verified: false}
+
 input:
   fire_power_counter: {addr: 0xC0EF68, type: u16, verified: false}
   direction_8way:     {addr: 0xC0EF6A, type: u16, verified: false}

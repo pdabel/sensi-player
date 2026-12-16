@@ -15,7 +15,7 @@ from typing import Any
 import yaml
 
 DEFAULT_RAM_MAP = Path(__file__).resolve().parents[3] / "configs" / "ram_map.yaml"
-SCALAR_GROUPS = ("ball", "input", "score", "match")
+SCALAR_GROUPS = ("ball", "candidates", "input", "score", "match")
 
 
 @dataclass(frozen=True)
