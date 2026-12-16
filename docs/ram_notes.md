@@ -67,11 +67,12 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - The team blocks swapped human flags between the two probes (team B human
     in the first half, team A in the second), so "team A/B" may mean "the side
     defending one end", not one club. To check.
-- `runs/probe_m4.csv`, 16 Dec 2026: the player-record pointers now ran from
-  `$C1BEE2` (team A, human, k = 0..10) to `$C1C6EC` (team B), 128 bytes lower
-  than in the earlier match (`$C1BF62`). The table moves between matches, so
-  player fields are now read through the pointers (`*PTR+OFF` watch entries).
-  Team player arrays (`+$0C`) read `$C1D5EA` / `$C1D616`.
+- `runs/probe_m4.csv`, 16 Dec 2026: player pointers ran from `$C1BEE2`
+  (k = 0) to `$C1C6EC` (k = 21), the same table as in the first match (an
+  earlier note here said it moved; that was a hex conversion slip). In the
+  first half team B was human and used k = 0..10; in the second half team A
+  was human and used k = 0..10. Team player arrays (`+$0C`) read `$C1D5EA` /
+  `$C1D616`.
 - `runs/probe_m5.csv`, 16 Dec 2026, rest of a match, with the ball carrier's
   record logged word by word through `$C0F8C0`:
   - The carrier's record holds the shirt number at +2, a pointer (probably
@@ -83,4 +84,12 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
     trails the carrier by roughly (172, 98), close to half a 320 x 256 screen.
     A linear fit of carrier position on this "ball" gives slope ~0.9 with
     20-40 px scatter, as expected for a camera that lags.
-  - So the ball's own pitch position is still unknown.
+  - So the ball's own pitch position was still unknown.
+- Kick-off and keeper dumps (`runs/search/player/s1..s7`), 16 Dec 2026: the
+  same 98-byte table holds more objects before the players. With the keeper
+  (number 1, `$C1BEE2`) holding the ball at (322, 682): `$C1BCF8` had
+  (322, 682) and the only animation pointer among them (the **ball**),
+  `$C1BD5A` (325, 674) (probably its shadow), and `$C1BC34` / `$C1BC96` sat at
+  (268, 49) and (268, 698), the two **goals**. The game's code loads
+  `$C1BCF8` with `lea` in about 30 places, so the address is fixed. A list of
+  draw pointers at `$C1D63E` names all of them.

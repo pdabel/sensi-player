@@ -49,7 +49,7 @@ def test_regions_are_parsed() -> None:
     assert not regions["chip"].contains(0xC0EF84)
 
 
-def test_player_fields_go_through_team_pointers() -> None:
+def test_player_table_fields() -> None:
     from sensi_player.game.ram_map import parse_ram_map
 
     m = parse_ram_map(
@@ -59,15 +59,29 @@ def test_player_fields_go_through_team_pointers() -> None:
                 "fields": {"controlled_player_ptr": {"offset": 0x1C, "type": "u32"}},
             },
             "players": {
-                "fields": {"x": {"offset": -6, "type": "s16"}, "z": None},
-                "windows": {"carrier": {"ptr": 0x2000, "from": -2, "to": 2}},
+                "base": 0x3000,
+                "count": 2,
+                "record_size": 10,
+                "fields": {"x": {"offset": 4, "type": "s16"}, "n": {"offset": 2, "type": "u16"}},
+                "per_player": ["x"],
+                "objects": {"ball": 0x2000},
+                "windows": {
+                    "carrier": {"ptr": 0x4000, "from": -2, "to": 0},
+                    "rec": {"base": 0x2000, "from": 0, "to": 2},
+                },
             },
         }
     )
-    got = [(f.name, f.ptr, f.addr) for f in m.fields if f.ptr is not None]
+    got = [(f.name, f.ptr, f.addr) for f in m.fields if not f.name.startswith("team_a.cont")]
     assert got == [
-        ("team_a.ctrl_x", 0x101C, -6),
-        ("carrier.wm2", 0x2000, -2),
-        ("carrier.w0", 0x2000, 0),
-        ("carrier.w2", 0x2000, 2),
+        ("ball.x", None, 0x2004),
+        ("ball.n", None, 0x2002),
+        ("team_a.ctrl_x", 0x101C, 4),
+        ("team_a.ctrl_n", 0x101C, 2),
+        ("player00.x", None, 0x3004),
+        ("player01.x", None, 0x300E),
+        ("carrier.wm2", 0x4000, -2),
+        ("carrier.w0", 0x4000, 0),
+        ("rec.w0", None, 0x2000),
+        ("rec.w2", None, 0x2002),
     ]

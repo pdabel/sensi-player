@@ -23,9 +23,7 @@ camera:
   y_frac:   {addr: 0xC0EF92, type: u16, verified: false}
   y_buffer: {addr: 0xC0EF86, type: s16, verified: false, note: "y modulo 272, the scroll buffer height"}
 
-ball:
-  x: null   # pitch position not found yet; the carrier's record is the best proxy
-  y: null
+ball:   # pitch position: see players.objects.ball (ball.x / ball.y)
   kick_flag:         {addr: 0xC0EFAC, type: u16, verified: false, note: "1 while the ball is dead or held"}
   in_goal_zone:      {addr: 0xC0EFAE, type: u16, verified: false}
   goal_state:        {addr: 0xC0EFB2, type: u16, verified: false}
@@ -70,13 +68,16 @@ teams:
     formation_index:       {offset: 0x18, type: u16}
     controlled_player_ptr: {offset: 0x1C, type: u32}
 
-# Player records, 16 Dec 2026: match.ball_carrier_ptr and the teams'
-# controlled_player_ptr only ever point at one table of 22 records, 98 bytes
-# apart, but the table moved between matches ($C1BF62 first pointer in one,
-# $C1BEE2 in the next). So records are read through those pointers, never at
-# a fixed address. Offsets are from the pointer, read from the carrier's
-# record across a minute of play (runs/probe_m5.csv). See docs/ram_notes.md.
+# Player and object records, 16 Dec 2026. One table of 98-byte records:
+# the ball, its shadow and the two goals sit before the 22 players. The
+# ball carrier and each team's controlled-player pointer only ever pointed at
+# the 22 player records ($C1BEE2 + 98*k; team A k = 0..10, keeper first).
+# The game's code refers to the ball record by its absolute address, and the
+# same addresses held in every match so far. Layout read from the carrier's
+# record across a minute of play (runs/probe_m5.csv); see docs/ram_notes.md.
 players:
+  base: 0xC1BEE2
+  count: 22
   record_size: 98
   verified: false
   fields:
@@ -85,7 +86,14 @@ players:
     x_frac: {offset: 26, type: u16}
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
-  # Every word of a record from these pointers goes into the probe, to find
-  # what else the record holds (named <pointer>.w<offset>, e.g. ball_carrier.wm6).
+  per_player: [x, y]   # logged for each of the 22 records as playerNN.<field>
+  objects:             # other records in the same table, same layout
+    ball:        0xC1BCF8
+    ball_shadow: 0xC1BD5A
+    goal_top:    0xC1BC34   # (268, 49) in every dump so far
+    goal_bottom: 0xC1BC96   # (268, 698)
+  # Every word of these records goes into the probe, to find what else they
+  # hold (named <name>.w<offset>, e.g. ball_rec.w32 or ball_carrier.wm6).
   windows:
-    ball_carrier: {ptr: 0xC0F8C0, from: -18, to: 80}
+    ball_carrier: {ptr: 0xC0F8C0, from: 0, to: 80}
+    ball_rec:     {base: 0xC1BCF8, from: 0, to: 96}

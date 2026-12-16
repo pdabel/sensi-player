@@ -113,30 +113,42 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
 
 
 def _player_fields(data: dict[str, Any]) -> list[RamField]:
-    """Controlled-player fields for each team, read through its pointer, plus probe windows.
+    """Fields from the table of player and object records.
 
-    Player records move between matches, so they are only reachable through
-    pointers the game keeps at fixed addresses.
+    Gives each team's controlled player (read through its pointer, since the
+    controlled player changes), the fixed objects such as the ball, every
+    player's position, and the raw probe windows.
     """
     players = data.get("players") or {}
     teams = data.get("teams") or {}
+    specs = {k: v for k, v in (players.get("fields") or {}).items() if v is not None}
     ctrl = (teams.get("fields") or {}).get("controlled_player_ptr")
     verified = bool(players.get("verified", False))
     out: list[RamField] = []
+
+    def record(prefix: str, base: int, keys: list[str], ptr: int | None = None) -> None:
+        for key in keys:
+            entry = {**specs[key], "addr": base + int(specs[key]["offset"])}
+            out.append(_field(f"{prefix}{key}", entry, verified, ptr))
+
+    for name, addr in (players.get("objects") or {}).items():
+        record(f"{name}.", int(addr), list(specs))
     for side in ("a", "b"):
         block = teams.get(side)
-        if block is None or ctrl is None:
-            continue
-        ptr = int(block["addr"]) + int(ctrl["offset"])
-        for key, spec in (players.get("fields") or {}).items():
-            if spec is not None:
-                entry = {"addr": int(spec["offset"]), **spec}
-                out.append(_field(f"team_{side}.ctrl_{key}", entry, verified, ptr))
+        if block is not None and ctrl is not None:
+            ptr = int(block["addr"]) + int(ctrl["offset"])
+            record(f"team_{side}.ctrl_", 0, list(specs), ptr)
+    if players.get("base") is not None:
+        base, size = int(players["base"]), int(players["record_size"])
+        for k in range(int(players.get("count", 0))):
+            record(f"player{k:02d}.", base + k * size, list(players.get("per_player") or []))
     for name, win in (players.get("windows") or {}).items():
+        win_ptr = int(win["ptr"]) if "ptr" in win else None
+        start = 0 if win_ptr is not None else int(win["base"])
         for off in range(int(win["from"]), int(win["to"]) + 1, 2):
             label = f"m{-off}" if off < 0 else str(off)
-            entry = {"addr": off, "type": "s16"}
-            out.append(_field(f"{name}.w{label}", entry, False, int(win["ptr"])))
+            entry = {"addr": start + off, "type": "s16"}
+            out.append(_field(f"{name}.w{label}", entry, False, win_ptr))
     return out
 
 
