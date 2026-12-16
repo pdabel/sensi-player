@@ -44,8 +44,8 @@ input:
 
 score:
   # Conflict: ARCHITECTURE.md says score counters, BALL_PHYSICS.md says goal animation counter.
-  team_a: {addr: 0xC0EFCC, type: u16, verified: false, conflict: true}
-  team_b: {addr: 0xC0EFCE, type: u16, verified: false, conflict: true}
+  team_a: {addr: 0xC0EFCC, type: u16, verified: false, note: "team_b's twin; not yet seen change"}
+  team_b: {addr: 0xC0EFCE, type: u16, verified: true}
 
 match:
   # Conflict: AI_STATE_MACHINE.md says match phase ($64 = normal play),

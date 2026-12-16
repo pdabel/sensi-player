@@ -5,6 +5,7 @@ address when you flip `verified` to true.
 
 | Address | Name | How it was checked | Date |
 | --- | --- | --- | --- |
+| `$C0EFCE` | `score.team_b` | `runs/probe_m3.csv`: went 0 -> 1 at frame 1416, when Paul saw the computer (team B, `human_flag` 0) score; stayed 1 to the end | 2026-12-16 |
 
 ## Observations, not yet verified
 
@@ -55,3 +56,13 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - Score at `$C0EFCC`/`$C0EFCE` stayed 0 throughout, yet phase went back to
     102 with the ball at (127, 449) near frame 1320. If that was a goal, these
     are not the score.
+- `runs/probe_m3.csv`, 16 Dec 2026, start of a second half, keyboard play:
+  - Match phases seen: 102 restart waiting (keeper holding, or kick-off),
+    100 play, 101 for a frame or two when play stops, 13 after a foul (the
+    computer got a yellow card), 0 after the goal until the kick-off, then 102.
+  - The kick-off after the goal had the ball at (133, 270), so the centre
+    spot is probably near y 270 and the pitch runs from about y 9 to y 531.
+    Keeper-held balls sat at y 449 earlier and y 9 here.
+  - The team blocks swapped human flags between the two probes (team B human
+    in the first half, team A in the second), so "team A/B" may mean "the side
+    defending one end", not one club. To check.
