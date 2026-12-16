@@ -9,7 +9,7 @@ the decision records in [docs/decisions/](docs/decisions/), and the working rule
 
 ## Status
 
-Milestone 0: project layout only. No emulator bridge or training code yet.
+Milestone 1 in progress: Lua bridge and Python client written, not yet run against FS-UAE.
 
 ## Layout
 
@@ -41,7 +41,14 @@ roms/ states/ runs/   local only, git-ignored
    ruff check . && ruff format --check . && mypy src && pytest
    ```
 
-4. Start the game: `fs-uae configs/sensi.fs-uae`, then `telnet 127.0.0.1 6800` for the Lua shell.
+4. Start the game and watch the RAM map live:
+
+   ```sh
+   python scripts/ram_probe.py --launch --fs-uae /path/to/patched/fs-uae -n ball.x -n ball.y
+   ```
+
+   Or start `fs-uae configs/sensi.fs-uae` yourself and run `ram_probe.py`
+   without `--launch`. `telnet 127.0.0.1 6800` gives the raw Lua shell.
 
 ## Milestones
 
