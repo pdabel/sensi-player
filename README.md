@@ -1,2 +1,56 @@
 # sensi-player
 An AI driven player for Sensible Soccer on the Amiga.  Driven through the FS-UAE Amiga emulator
+
+It has two layers: a reinforcement-learning policy that plays in real time from
+game state read out of emulated RAM, and a language-model agent that sets the
+policy's tactics every few seconds. See [docs/design.md](docs/design.md).
+
+## Status
+
+Milestone 0: project layout only. No emulator bridge or training code yet.
+
+## Layout
+
+```
+configs/        FS-UAE config and RAM address map
+emulator/       code that runs inside FS-UAE (GPL-2.0): Lua script, later a C patch
+src/sensi_player/
+  bridge/       launch FS-UAE and talk to it
+  game/         RAM map loader, game state, match tracker
+  env/          Gymnasium environment and rewards
+  bots/         hand-coded ball chaser
+  train/        PPO training and evaluation
+  agent/        language-model tactics agent
+scripts/        RAM probing and save-state tools
+docs/           design doc and RAM notes
+roms/ states/ runs/   local only, git-ignored
+```
+
+## Setup
+
+1. Build FS-UAE 3.1.66 with Lua support: see [emulator/README.md](emulator/README.md).
+2. Put your own Kickstart 1.3 ROM and Sensible Soccer International Edition
+   disk images in `roms/` (names as in `configs/sensi.fs-uae`). They are git-ignored.
+3. Python 3.10+:
+
+   ```sh
+   python -m venv .venv && source .venv/bin/activate
+   pip install -e ".[dev]"          # add ,rl and ,agent in later milestones
+   pytest
+   ```
+
+4. Start the game: `fs-uae configs/sensi.fs-uae`, then `telnet 127.0.0.1 6800` for the Lua shell.
+
+## Milestones
+
+0. Project layout (this).
+1. Emulator bridge: Python boots the game, reads ball x/y each frame, presses fire.
+2. Verify the RAM map and write a hand-coded ball chaser.
+3. Gymnasium environment with save-state resets and parallel instances.
+4. First PPO player that beats the easiest CPU team.
+5. Steerable player with a tactic vector.
+6. Language-model tactics agent.
+
+## Licence
+
+Apache-2.0 (see [LICENSE](LICENSE)), except `emulator/`, which is GPL-2.0 because it runs inside FS-UAE.

@@ -1,0 +1,37 @@
+# Game images, ROMs and save states: never commit (copyright)
+roms/*
+states/*
+!roms/.gitkeep
+!states/.gitkeep
+*.adf
+*.adz
+*.dms
+*.ipf
+*.hdf
+*.lha
+*.rom
+*.uss
+
+# Training output
+runs/*
+!runs/.gitkeep
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+
+# Local secrets
+.env
