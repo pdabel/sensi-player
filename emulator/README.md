@@ -16,6 +16,15 @@ to this code only over a socket or the Lua shell.
    ./bootstrap && ./configure --enable-lua CPPFLAGS="-DLUA_UNSAFE" && make
    ```
 
+   On macOS (clang, tested on an Intel Mac with Homebrew deps
+   `autoconf automake libtool pkg-config gettext glib libpng sdl2 freetype libmpeg2`)
+   the 2016-era C++ needs older rules:
+
+   ```sh
+   ./configure --enable-lua CPPFLAGS="-DLUA_UNSAFE" \
+     CXXFLAGS="-g -O2 -std=gnu++14 -Wno-c++11-narrowing -Wno-register"
+   ```
+
    `LUA_UNSAFE` matters: FS-UAE's bundled Lua 5.2 is sandboxed, and without
    it `dofile`, `io` and `os` do not exist (`lua/src/linit.c`,
    `lua/src/lbaselib.c`). The bridge needs all three.
