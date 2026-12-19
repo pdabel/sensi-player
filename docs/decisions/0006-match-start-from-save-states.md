@@ -47,8 +47,9 @@ Decision 0005 assumed the 3.1.66 Lua patch cannot load a state. Reading the
 - No more timing-dependent menu replay, and the opponent (idle or CPU) is
   whatever the state was saved with. Input replay stays for whoever has no
   state yet.
-- Not yet run in FS-UAE: the route is read from source. If `statefile` does
-  not restore on Paul's build, the fallback is the numbered quick slots
+- Checked on Paul's Mac, 19 Dec 2026: save_state.py saved a kick-off and
+  start_match.py --state restored it and started the match at kick-off. If a
+  later build stops restoring through `statefile`, the fallback is the numbered quick slots
   (`SPC_STATERESTORE1` to `9`, files `Saved State N.uss` in FS-UAE's
   `Save States/<config name>/` folder).
 - One state replays the same match frame for frame (guess: the game's random
