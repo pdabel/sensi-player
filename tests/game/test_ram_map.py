@@ -19,6 +19,9 @@ def test_repo_ram_map_flattens_groups_and_teams() -> None:
     names = [f.name for f in ram.fields]
     assert len(names) == len(set(names))
     assert ram.get("match.clock_tens").addr + 1 == ram.get("match.clock_units").addr
+    assert ram.get("match.restart_code").addr == ram.get("match.phase").addr + 2
+    carrier = ram.get("carrier.number")
+    assert (carrier.ptr, carrier.addr) == (ram.get("match.ball_carrier_ptr").addr, 2)
 
 
 def test_select_keeps_requested_order() -> None:
@@ -65,6 +68,7 @@ def test_player_table_fields() -> None:
                 "fields": {"x": {"offset": 4, "type": "s16"}, "n": {"offset": 2, "type": "u16"}},
                 "per_player": ["x"],
                 "objects": {"ball": 0x2000},
+                "pointed": {"held": 0x5000},
                 "windows": {
                     "carrier": {"ptr": 0x4000, "from": -2, "to": 0},
                     "rec": {"base": 0x2000, "from": 0, "to": 2},
@@ -76,6 +80,8 @@ def test_player_table_fields() -> None:
     assert got == [
         ("ball.x", None, 0x2004),
         ("ball.n", None, 0x2002),
+        ("held.x", 0x5000, 4),
+        ("held.n", 0x5000, 2),
         ("team_a.ctrl_x", 0x101C, 4),
         ("team_a.ctrl_n", 0x101C, 2),
         ("player00.x", None, 0x3004),

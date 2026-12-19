@@ -120,9 +120,10 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
 def _player_fields(data: dict[str, Any]) -> list[RamField]:
     """Fields from the table of player and object records.
 
-    Gives each team's controlled player (read through its pointer, since the
-    controlled player changes), the fixed objects such as the ball, every
-    player's position, and the raw probe windows.
+    Gives each team's controlled player and the other ``pointed`` records
+    (read through their pointers, since who they are changes), the fixed
+    objects such as the ball, every player's position, and the raw probe
+    windows.
     """
     players = data.get("players") or {}
     teams = data.get("teams") or {}
@@ -138,6 +139,8 @@ def _player_fields(data: dict[str, Any]) -> list[RamField]:
 
     for name, addr in (players.get("objects") or {}).items():
         record(f"{name}.", int(addr), list(specs))
+    for name, ptr in (players.get("pointed") or {}).items():
+        record(f"{name}.", 0, list(specs), int(ptr))
     for side in ("a", "b"):
         block = teams.get(side)
         if block is not None and ctrl is not None:

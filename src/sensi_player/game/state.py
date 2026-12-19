@@ -14,8 +14,19 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from sensi_player.game.clock import game_minute
+from sensi_player.game.restarts import (
+    PLAY_PHASE,
+    READY_PHASE,
+    RestartKind,
+    is_stoppage,
+    restart_kind,
+    restart_side,
+)
+
+__all__ = ["PLAY_PHASE", "GameState", "Point", "build_state", "game_minute"]
+
 PLAYERS_PER_TEAM = 11
-PLAY_PHASE = 100  # ball in play; see docs/ram_notes.md
 
 
 @dataclass(frozen=True)
@@ -48,10 +59,20 @@ class GameState:
     score_us: int
     score_them: int
     minute: int | None = None  # game minutes on the match clock, 0..90; None if not sampled
+    restart: RestartKind | None = None  # while play is stopped: what restart comes next
+    restart_ours: bool | None = None  # during phase 102: True if we take it; None if unknown
 
     @property
     def in_play(self) -> bool:
         return self.phase == PLAY_PHASE
+
+    @property
+    def restart_ready(self) -> bool:
+        """The restart is set up and the game waits for the taker to play the ball.
+
+        The taker is then ``carrier_record``.
+        """
+        return self.phase == READY_PHASE
 
     @property
     def i_have_ball(self) -> bool:
@@ -121,19 +142,34 @@ def build_state(
         score_us=values[f"score.team_{human_side}"],
         score_them=values[f"score.team_{them}"],
         minute=game_minute(values),
+        restart=_restart(values),
+        restart_ours=_restart_ours(values, human_side),
     )
 
 
-def game_minute(values: Mapping[str, int]) -> int | None:
-    """The match clock in game minutes.
+def _restart(values: Mapping[str, int]) -> RestartKind | None:
+    """Kind of the coming restart, read from the reason code while play is stopped.
 
-    The game keeps the minute as two decimal digits in separate bytes, ready
-    to draw, rather than as one number (docs/ram_notes.md, 19 Dec 2026).
+    During the reason phase the phase itself is the code; during 102 only
+    ``match.restart_code`` still holds it.
     """
-    tens, units = values.get("match.clock_tens"), values.get("match.clock_units")
-    if tens is None or units is None:
+    phase = values["match.phase"]
+    if not is_stoppage(phase):
         return None
-    return 10 * tens + units
+    code = values.get("match.restart_code", phase) if phase == READY_PHASE else phase
+    return restart_kind(code)
+
+
+def _restart_ours(values: Mapping[str, int], human_side: str) -> bool | None:
+    """Whether our team takes the restart, known only once it is ready (102).
+
+    Before that the possession pointer can still name the team that last
+    touched the ball (runs/probe_m4.csv).
+    """
+    if values["match.phase"] != READY_PHASE:
+        return None
+    side = restart_side(values)
+    return None if side is None else side == human_side
 
 
 def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | None:
