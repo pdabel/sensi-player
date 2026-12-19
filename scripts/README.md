@@ -1,7 +1,8 @@
 # scripts/
 
 - `ram_probe.py`: print the addresses in `configs/ram_map.yaml` live from a running FS-UAE, to compare with the screen. `--csv` logs every frame, `--fire` presses fire, `--launch` starts FS-UAE first. Run with `--help`.
-- `start_match.py`: start a match hands-free. `--record` saves your menu presses from boot to `configs/match_start.inputs`; without it the presses replay and the script waits for normal play (decision 0005).
+- `start_match.py`: start a match hands-free. `--record` saves your menu presses from boot to `configs/match_start.inputs`; without it the presses replay and the script waits for normal play (decision 0005). `--state kickoff` starts from a save state instead (decision 0006).
+- `save_state.py`: boot, set up a match by hand (any teams, idle or CPU opponent) and save it as `states/<name>.uss` when the teams line up.
 - `ram_search.py`: find unknown addresses by dumping all RAM and narrowing candidates, like a cheat finder. See below.
 - `demo.py`: one command for showing the project: boots, starts a match, runs the ball chaser and announces goals. See `docs/demo.md`.
 - `find_clock.py`: find the match clock hands-off. Dumps RAM every 2 s through a whole match, then ranks every value that only moved one way by how close it runs to a 0..90 minute clock. See below.

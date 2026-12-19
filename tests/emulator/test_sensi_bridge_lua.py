@@ -313,3 +313,53 @@ def test_pointer_entries_read_through_the_pointer(tmp_path: Path) -> None:
         tmp_path,
     )
     assert out.splitlines() == ["2", "1,0,0", "2,-2,9"]
+
+
+def test_load_state_names_the_file_and_resends_the_stick(tmp_path: Path) -> None:
+    state = tmp_path / "kickoff.uss"
+    state.write_bytes(b"UAE")
+    out = run_lua(
+        f"""
+        sensi.set_input(0, 0, 0, 0, 1)
+        on_uae_vsync()
+        sensi.load_state("{state}")
+        on_uae_vsync()
+        for _, w in ipairs(writes) do print(w) end
+        """,
+        tmp_path,
+    )
+    assert out.splitlines() == [
+        "JOY2_FIRE_BUTTON 1",
+        f"statefile {state}",
+        "JOY2_UP 0 JOY2_DOWN 0 JOY2_LEFT 0 JOY2_RIGHT 0 JOY2_FIRE_BUTTON 0",
+    ]
+
+
+def test_save_state_removes_the_old_file_then_quick_saves(tmp_path: Path) -> None:
+    state = tmp_path / "kickoff.uss"
+    state.write_bytes(b"old")
+    out = run_lua(
+        f"""
+        sensi.save_state("{state}")
+        for _, w in ipairs(writes) do print(w) end
+        """,
+        tmp_path,
+    )
+    assert out.splitlines() == [f"statefile {state}", "SPC_STATESAVE 1"]
+    assert not state.exists()
+
+
+def test_state_paths_with_spaces_or_no_uss_are_refused(tmp_path: Path) -> None:
+    out = run_lua(
+        """
+        print(pcall(sensi.state_command, "/a b/k.uss"))
+        print(pcall(sensi.state_command, "/a/k.txt"))
+        print(pcall(sensi.load_state, "/nowhere/k.uss"))
+        print(#writes)
+        """,
+        tmp_path,
+    )
+    lines = out.splitlines()
+    assert all(line.startswith("false") for line in lines[:3])
+    assert "no save state" in lines[2]
+    assert lines[3] == "0"

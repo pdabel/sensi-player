@@ -9,7 +9,8 @@ therefore never decides when, inside a frame, input lands.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.lua_shell import LuaShellError, ShellLike
 from sensi_player.bridge.watch import WatchEntry
 
-BRIDGE_LUA_VERSION = 2
+BRIDGE_LUA_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -124,6 +125,37 @@ class BridgeClient:
         if written != str(length):
             raise LuaShellError(f"dump wrote {written} bytes, expected {length}")
         return path
+
+    def save_state(self, path: Path) -> None:
+        """Ask FS-UAE to write a save state to ``path``, replacing any old file.
+
+        The emulator writes it at its next input poll, so the file appears a
+        frame or two later: wait with ``states.wait_for_file``.
+        """
+        self._eval(f"sensi.save_state({lua_string(str(path.resolve()))})")
+
+    def load_state(self, path: Path) -> None:
+        """Ask FS-UAE to restore ``path``; the machine switches at the next vsync.
+
+        The stick is released and sent again afterwards, because the restored
+        machine remembers the stick as it was when the state was saved.
+        """
+        path = path.resolve()
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        self._eval(f"sensi.load_state({lua_string(str(path))})")
+
+    def wait_frames(
+        self, frames: int, timeout_s: float = 10.0, sleep: Callable[[float], None] = time.sleep
+    ) -> int:
+        """Block until ``frames`` more vsyncs (50 Hz PAL) have run; returns the frame."""
+        target = self.frame() + frames
+        deadline = time.monotonic() + timeout_s
+        while (now := self.frame()) < target:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"emulator stuck at frame {now}, waiting for {target}")
+            sleep(0.02)
+        return now
 
     def set_joystick(self, stick: Joystick) -> None:
         """Hold this stick state from the next frame until changed."""

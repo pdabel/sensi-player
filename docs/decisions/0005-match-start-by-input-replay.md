@@ -40,3 +40,5 @@ and replay it on the next boot:
 - Any change to the config, Kickstart or disk images means recording again.
 - Milestone 3 still needs save states for fast resets; this does not replace
   them, it only removes the hands from the first start.
+- The claim above that the Lua patch cannot load a state was wrong; see
+  decision 0006, which starts matches from save states instead.

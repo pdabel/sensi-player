@@ -95,3 +95,34 @@ def test_kick_off_gives_up() -> None:
     client.push = lambda stick, frames: 1  # type: ignore[method-assign]
     with pytest.raises(TimeoutError):
         sm.kick_off(client, 100, attempts=2, clock=clock, sleep=clock.sleep)
+
+
+class RestoreClient:
+    def __init__(self) -> None:
+        self.loaded: list[Path] = []
+        self.waited: list[int] = []
+
+    def load_state(self, path: Path) -> None:
+        self.loaded.append(path)
+
+    def wait_frames(self, frames: int, sleep: object = None) -> int:
+        self.waited.append(frames)
+        return frames
+
+
+def test_restore_waits_the_restore_plus_a_random_jitter() -> None:
+    import random
+
+    client = RestoreClient()
+    waits = {sm.restore(client, Path("/s/k.uss"), 10, random.Random(seed)) for seed in range(30)}
+    assert client.loaded == [Path("/s/k.uss")] * 30
+    assert waits <= set(range(11)) and len(waits) > 1
+    assert all(w - sm.RESTORE_FRAMES in range(11) for w in client.waited)
+
+
+def test_restore_without_jitter_only_waits_for_the_restore() -> None:
+    import random
+
+    client = RestoreClient()
+    assert sm.restore(client, Path("/s/k.uss"), 0, random.Random(1)) == 0
+    assert client.waited == [sm.RESTORE_FRAMES]

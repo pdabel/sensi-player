@@ -112,3 +112,26 @@ def test_dump_short_write_is_detected(tmp_path: Path) -> None:
     c = BridgeClient(StubShell({f'=sensi.dump("{path}",0,4)': ["2"]}))
     with pytest.raises(LuaShellError, match="wrote 2"):
         c.dump(path, 0, 4)
+
+
+def test_save_and_load_state_reach_write_config(
+    client: BridgeClient, lua_shell: LuaShell, tmp_path: Path
+) -> None:
+    state = tmp_path / "k.uss"
+    client.save_state(state)
+    state.write_bytes(b"UAE")
+    client.load_state(state)
+    writes = lua_shell.execute("for _, w in ipairs(writes) do print(w) end")
+    assert writes == [f"statefile {state}", "SPC_STATESAVE 1", f"statefile {state}"]
+
+
+def test_load_state_needs_the_file(client: BridgeClient, tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        client.load_state(tmp_path / "missing.uss")
+
+
+def test_wait_frames_returns_once_enough_vsyncs_ran(
+    client: BridgeClient, lua_shell: LuaShell
+) -> None:
+    lua_shell.execute("tick(3)")
+    assert client.wait_frames(2, sleep=lambda s: lua_shell.execute("tick(1)")) == 5

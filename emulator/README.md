@@ -29,6 +29,14 @@ to this code only over a socket or the Lua shell.
    crashes at startup inside SDL's HIDAPI driver. Run it with
    `SDL_JOYSTICK_HIDAPI=0` (the Python launcher sets this for you).
 
+   The patch prints `lua: got line: ...` for every shell command, which buries
+   our own output. Remove it before `make` (BSD sed on macOS; drop the `''`
+   on Linux):
+
+   ```sh
+   sed -i '' '/lua: got line/d' libfsemu/src/emu/lua_shell.c
+   ```
+
    `LUA_UNSAFE` matters: FS-UAE's bundled Lua 5.2 is sandboxed, and without
    it `dofile`, `io` and `os` do not exist (`lua/src/linit.c`,
    `lua/src/lbaselib.c`). The bridge needs all three.
@@ -49,6 +57,9 @@ The Lua diff is not vendored here yet; check its licence before adding it.
 - `sensi_bridge.lua` also dumps memory to a file (`sensi.dump`, for
   `scripts/ram_search.py`) and records or replays port 1 joystick input from
   boot (decision 0005).
+- `sensi_bridge.lua` saves and restores FS-UAE save states through
+  `uae.write_config("statefile <path>")` and the quick save event
+  (decision 0006).
 - `default.lua`: startup script. With `SENSI_RECORD` or `SENSI_REPLAY` set it
   records or replays input from the first frame. Loads `sensi_bridge.lua`, reads the watch
   file (`SENSI_WATCH`, default `runs/ram_watch.txt`) and prints values such as
