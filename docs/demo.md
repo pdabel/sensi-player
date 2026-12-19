@@ -18,7 +18,8 @@ python scripts/demo.py
 The Amiga boots, the menus click through by themselves, the teams line up,
 the bot kicks off and plays. Goals show up in the terminal with the game
 minute, then half time and full time, where the bot lets go of the stick.
-Ctrl-C stops it early. If you would rather pick the teams on screen,
+Ctrl-C stops it early. Every change of game minute and match phase goes to
+`runs/demo_phases.csv`, which shows how the game signals full time. If you would rather pick the teams on screen,
 start a match by hand and run `python scripts/demo.py --attach` at kick-off.
 
 Who the bot plays against depends on the recording. It has only been shown

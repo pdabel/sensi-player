@@ -16,13 +16,14 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import csv
 import os
 import subprocess
 import sys
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TextIO
 
 import ball_chaser as bc
 import start_match as sm
@@ -37,9 +38,10 @@ from sensi_player.game.state import game_minute
 
 CHUNK_S = 1.0  # the bot plays in slices this long so goals show up within a second
 FULL_TIME_MINUTE = 90
-# The clock may reach 90 a moment before play stops; stop anyway after this
-# long, in case full time shows a phase we have not seen yet.
-FULL_TIME_GRACE_S = 10.0
+# Paul, 19 Dec 2026: the clock shows 90 for a whole game minute of play
+# before the final whistle. So full time is the half-over phase after 90',
+# or play stopped for longer than a throw-in or goal kick takes.
+FULL_TIME_STOPPED_S = 8.0
 HALF_TIME_PHASE = 101  # seen with the clock held at 45 (docs/ram_notes.md, 19 Dec 2026)
 
 
@@ -60,6 +62,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
     p.add_argument("--seconds", type=float, help="stop after this long (default: never)")
+    p.add_argument(
+        "--log",
+        type=Path,
+        default=REPO_ROOT / "runs" / "demo_phases.csv",
+        help="CSV of every change of game minute or match phase",
+    )
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for kick-off")
     p.add_argument("--host", default=DEFAULT_HOST)
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -86,16 +94,18 @@ def play_match(
     is_alive: Callable[[], bool] = lambda: True,
     report: Callable[[str], None] = print,
     clock: Callable[[], float] = time.monotonic,
+    trace: Callable[[Sample], None] = lambda sample: None,
 ) -> tuple[int, int] | None:
     """Let the bot play in short slices, announcing goals, half time and full time.
 
-    Returns the last score. Stops at full time, when ``seconds`` pass, on
+    ``trace`` sees every sample, so a run can log how the phase and clock end
+    the match. Returns the last score. Stops at full time, when ``seconds`` pass, on
     Ctrl-C, or when the emulator exits or its shell goes away.
     """
     end = None if seconds is None else clock() + seconds
     score: tuple[int, int] | None = None
     said_half_time = False
-    at_full_minute_since: float | None = None
+    stopped_since: float | None = None
     while (end is None or clock() < end) and is_alive():
         try:
             play_slice(CHUNK_S)
@@ -104,6 +114,7 @@ def play_match(
             break
         if sample is None:
             continue
+        trace(sample)
         minute = game_minute(sample.values)
         phase = sample.values.get(sm.PHASE_FIELD)
         stamp = "" if minute is None else f"{minute:>2}'  "
@@ -116,13 +127,30 @@ def play_match(
         if phase == HALF_TIME_PHASE and not said_half_time:
             said_half_time = True
             report(f"{stamp}Half time.")
-        if minute is not None and minute >= FULL_TIME_MINUTE:
-            if at_full_minute_since is None:
-                at_full_minute_since = clock()
-            if phase != sm.PLAY_PHASE or clock() - at_full_minute_since >= FULL_TIME_GRACE_S:
-                report(f"{stamp}Full time.")
-                break
+        if minute is None or minute < FULL_TIME_MINUTE or phase == sm.PLAY_PHASE:
+            stopped_since = None
+            continue
+        if stopped_since is None:
+            stopped_since = clock()
+        if phase == HALF_TIME_PHASE or clock() - stopped_since >= FULL_TIME_STOPPED_S:
+            report(f"{stamp}Full time.")
+            break
     return score
+
+
+class ChangeLog:
+    """Writes a CSV row whenever the game minute or match phase changes."""
+
+    def __init__(self, out: TextIO) -> None:
+        self.writer = csv.writer(out)
+        self.writer.writerow(["frame", "minute", "phase"])
+        self.last: tuple[int | None, int | None] | None = None
+
+    def __call__(self, sample: Sample) -> None:
+        now = (game_minute(sample.values), sample.values.get(sm.PHASE_FIELD))
+        if now != self.last:
+            self.last = now
+            self.writer.writerow([sample.frame, *("" if v is None else v for v in now)])
 
 
 def start_emulator(args: argparse.Namespace) -> subprocess.Popen[bytes]:
@@ -156,7 +184,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     entries = bc.watch_entries(ram_map)
     watch = write_watch(entries, REPO_ROOT / "runs" / "demo_watch.txt")
     bot = BallChaser(ChaserConfig())
-    with LuaShell.connect(args.host, args.port) as shell:
+    args.log.parent.mkdir(parents=True, exist_ok=True)
+    with args.log.open("w", newline="") as log, LuaShell.connect(args.host, args.port) as shell:
         client = BridgeClient(shell)
         client.load_bridge(bc.BRIDGE_LUA)
         client.load_watch(watch, entries)
@@ -171,6 +200,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 lambda s: bc.play(client, bot, "auto", ram_map, s),
                 seconds=args.seconds,
                 is_alive=alive,
+                trace=ChangeLog(log),
             )
         except KeyboardInterrupt:
             score = None

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -122,28 +123,52 @@ def test_goals_carry_the_minute_and_half_and_full_time_are_called() -> None:
             sample(1, 0, minute=45, phase=101),
             sample(1, 0, minute=45, phase=101),
             sample(1, 0, minute=90, phase=100),
-            sample(1, 0, minute=90, phase=0),
-            sample(1, 0, minute=90, phase=0),
+            sample(1, 0, minute=90, phase=100),
+            sample(1, 0, minute=90, phase=101),
         ],
         clock,
     )
     lines: list[str] = []
-    assert demo.play_match(client, client.play_slice, None, report=lines.append, clock=clock) == (
-        1,
-        0,
-    )
+    score = demo.play_match(client, client.play_slice, None, report=lines.append, clock=clock)
+    assert score == (1, 0)
     assert lines == [
         "13'  Ball chaser scores!  Ball chaser 1 - 0 opponent",
         "45'  Half time.",
         "90'  Full time.",
     ]
-    assert client.slices == 6
+    assert client.slices == 7
 
 
-def test_full_time_even_if_play_never_seems_to_stop() -> None:
+def test_keeps_playing_through_the_ninetieth_minute() -> None:
     clock = Clock()
     client = ScriptedClient([sample(0, 0, minute=90, phase=100)], clock)
     lines: list[str] = []
+    demo.play_match(client, client.play_slice, 60, report=lines.append, clock=clock)
+    assert lines == []
+    assert client.slices == 60
+
+
+def test_a_short_stoppage_after_ninety_is_not_full_time() -> None:
+    clock = Clock()
+    throw_in = [sample(0, 0, minute=90, phase=19)] * 3
+    client = ScriptedClient([*throw_in, sample(0, 0, minute=90, phase=100)], clock)
+    lines: list[str] = []
+    demo.play_match(client, client.play_slice, 30, report=lines.append, clock=clock)
+    assert lines == []
+
+
+def test_full_time_when_play_stays_stopped_after_ninety() -> None:
+    clock = Clock()
+    client = ScriptedClient([sample(0, 0, minute=90, phase=0)], clock)
+    lines: list[str] = []
     demo.play_match(client, client.play_slice, None, report=lines.append, clock=clock)
     assert lines == ["90'  Full time."]
-    assert client.slices == 1 + int(demo.FULL_TIME_GRACE_S / demo.CHUNK_S)
+    assert client.slices == 1 + int(demo.FULL_TIME_STOPPED_S / demo.CHUNK_S)
+
+
+def test_change_log_writes_only_changes() -> None:
+    out = io.StringIO()
+    log = demo.ChangeLog(out)
+    for s in [sample(0, 0, minute=89), sample(0, 0, minute=89), sample(0, 0, minute=90, phase=0)]:
+        log(s)
+    assert out.getvalue().splitlines() == ["frame,minute,phase", "0,89,100", "0,90,0"]
