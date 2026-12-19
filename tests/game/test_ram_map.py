@@ -18,7 +18,7 @@ def test_repo_ram_map_flattens_groups_and_teams() -> None:
     assert ram.memory_layout == "a500_slow_ram"
     names = [f.name for f in ram.fields]
     assert len(names) == len(set(names))
-    assert "match.clock" not in names
+    assert ram.get("match.clock_tens").addr + 1 == ram.get("match.clock_units").addr
 
 
 def test_select_keeps_requested_order() -> None:

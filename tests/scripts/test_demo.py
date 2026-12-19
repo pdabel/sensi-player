@@ -25,16 +25,24 @@ def _load() -> ModuleType:
 demo = _load()
 
 
-def sample(a: int, b: int, flag_a: int = 1, flag_b: int = 0) -> Sample:
-    return Sample(
-        0,
-        {
-            "score.team_a": a,
-            "score.team_b": b,
-            "team_a.human_flag": flag_a,
-            "team_b.human_flag": flag_b,
-        },
-    )
+def sample(
+    a: int,
+    b: int,
+    flag_a: int = 1,
+    flag_b: int = 0,
+    minute: int | None = None,
+    phase: int = 100,
+) -> Sample:
+    values = {
+        "score.team_a": a,
+        "score.team_b": b,
+        "team_a.human_flag": flag_a,
+        "team_b.human_flag": flag_b,
+        "match.phase": phase,
+    }
+    if minute is not None:
+        values["match.clock_tens"], values["match.clock_units"] = divmod(minute, 10)
+    return Sample(0, values)
 
 
 class Clock:
@@ -103,3 +111,39 @@ def test_stops_when_the_shell_closes() -> None:
         client.play_slice(seconds)
 
     assert demo.play_match(client, broken, None, clock=clock) == (3, 0)
+
+
+def test_goals_carry_the_minute_and_half_and_full_time_are_called() -> None:
+    clock = Clock()
+    client = ScriptedClient(
+        [
+            sample(0, 0, minute=12),
+            sample(1, 0, minute=13),
+            sample(1, 0, minute=45, phase=101),
+            sample(1, 0, minute=45, phase=101),
+            sample(1, 0, minute=90, phase=100),
+            sample(1, 0, minute=90, phase=0),
+            sample(1, 0, minute=90, phase=0),
+        ],
+        clock,
+    )
+    lines: list[str] = []
+    assert demo.play_match(client, client.play_slice, None, report=lines.append, clock=clock) == (
+        1,
+        0,
+    )
+    assert lines == [
+        "13'  Ball chaser scores!  Ball chaser 1 - 0 opponent",
+        "45'  Half time.",
+        "90'  Full time.",
+    ]
+    assert client.slices == 6
+
+
+def test_full_time_even_if_play_never_seems_to_stop() -> None:
+    clock = Clock()
+    client = ScriptedClient([sample(0, 0, minute=90, phase=100)], clock)
+    lines: list[str] = []
+    demo.play_match(client, client.play_slice, None, report=lines.append, clock=clock)
+    assert lines == ["90'  Full time."]
+    assert client.slices == 1 + int(demo.FULL_TIME_GRACE_S / demo.CHUNK_S)

@@ -16,15 +16,14 @@ python scripts/demo.py
 ```
 
 The Amiga boots, the menus click through by themselves, the teams line up,
-the bot kicks off and plays. Goals show up in the terminal. Close the FS-UAE
-window or press Ctrl-C to stop. If you would rather pick the teams on screen,
+the bot kicks off and plays. Goals show up in the terminal with the game
+minute, then half time and full time, where the bot lets go of the stick.
+Ctrl-C stops it early. If you would rather pick the teams on screen,
 start a match by hand and run `python scripts/demo.py --attach` at kick-off.
 
 Who the bot plays against depends on the recording. It has only been shown
 to score against a second human team that stands still; against the computer
-it is untested and will probably struggle. It does not
-yet know when the match ends, so stop it at full time (the match clock is the
-next piece of work).
+it is untested and will probably struggle.
 
 ## What has been built, in plain words
 
@@ -43,7 +42,7 @@ directions and fire, without touching the game itself.
 is; it just keeps numbers in memory. Like a cheat finder, we took snapshots
 of all 1 MB of memory, moved a player, and narrowed down which numbers moved
 with him. That found the ball, all 22 players, the goals, the scores and
-the phase of play (kick-off, in play). Each address is checked against the
+the phase of play (kick-off, in play, half time) and the match clock. Each address is checked against the
 screen before we trust it ([ram_notes.md](ram_notes.md)).
 
 **Step 2, continued: hands-free start.** Menus are recorded once from a cold
@@ -56,11 +55,10 @@ learning player has to beat.
 
 ## What comes next
 
-1. Read the match clock, so a run knows when a half or the match ends.
-2. Wrap the game as a training environment that resets itself and runs
+1. Wrap the game as a training environment that resets itself and runs
    many copies at once.
-3. Train a neural-network player until it beats the easiest computer team.
-4. Let it take tactics (press high, play wide, keep it tight), then hand
+2. Train a neural-network player until it beats the easiest computer team.
+3. Let it take tactics (press high, play wide, keep it tight), then hand
    those to Claude as the manager.
 
 ## Things worth pointing out

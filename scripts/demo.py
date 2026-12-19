@@ -5,8 +5,9 @@
 or set SENSI_FS_UAE once and run plain ``python scripts/demo.py``. FS-UAE
 boots, the recorded menu presses (configs/match_start.inputs, made with
 ``start_match.py --record``) take the game to kick-off, and the milestone 2
-ball chaser takes over joystick port 1. Goals are announced in the terminal.
-The bot plays until you close the FS-UAE window, press Ctrl-C, or
+ball chaser takes over joystick port 1. Goals (with the game minute), half
+time and full time are announced in the terminal. The bot stops by itself at
+full time, or when you close the FS-UAE window, press Ctrl-C, or
 ``--seconds`` run out. ``--attach`` skips the boot and plays in a match you
 already started yourself. See docs/demo.md for what to say while it runs.
 """
@@ -32,8 +33,14 @@ from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_f
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell, LuaShellError
 from sensi_player.bridge.watch import write_watch
 from sensi_player.game.ram_map import load_ram_map
+from sensi_player.game.state import game_minute
 
 CHUNK_S = 1.0  # the bot plays in slices this long so goals show up within a second
+FULL_TIME_MINUTE = 90
+# The clock may reach 90 a moment before play stops; stop anyway after this
+# long, in case full time shows a phase we have not seen yet.
+FULL_TIME_GRACE_S = 10.0
+HALF_TIME_PHASE = 101  # seen with the clock held at 45 (docs/ram_notes.md, 19 Dec 2026)
 
 
 class SnapshotClient(Protocol):
@@ -80,26 +87,41 @@ def play_match(
     report: Callable[[str], None] = print,
     clock: Callable[[], float] = time.monotonic,
 ) -> tuple[int, int] | None:
-    """Let the bot play in short slices, announcing each goal; returns the last score.
+    """Let the bot play in short slices, announcing goals, half time and full time.
 
-    Stops when ``seconds`` pass, on Ctrl-C, or when the emulator exits or its
-    shell goes away (closing the FS-UAE window is the normal way to end the demo).
+    Returns the last score. Stops at full time, when ``seconds`` pass, on
+    Ctrl-C, or when the emulator exits or its shell goes away.
     """
     end = None if seconds is None else clock() + seconds
     score: tuple[int, int] | None = None
+    said_half_time = False
+    at_full_minute_since: float | None = None
     while (end is None or clock() < end) and is_alive():
         try:
             play_slice(CHUNK_S)
             sample = client.snapshot()
         except (OSError, LuaShellError, KeyboardInterrupt):
             break
-        now = None if sample is None else our_score(sample)
-        if now is None:
+        if sample is None:
             continue
-        if score is not None and now != score:
-            scorer = "Ball chaser scores!" if now[0] > score[0] else "Opponent scores."
-            report(f"{scorer}  Ball chaser {now[0]} - {now[1]} opponent")
-        score = now
+        minute = game_minute(sample.values)
+        phase = sample.values.get(sm.PHASE_FIELD)
+        stamp = "" if minute is None else f"{minute:>2}'  "
+        now = our_score(sample)
+        if now is not None:
+            if score is not None and now != score:
+                scorer = "Ball chaser scores!" if now[0] > score[0] else "Opponent scores."
+                report(f"{stamp}{scorer}  Ball chaser {now[0]} - {now[1]} opponent")
+            score = now
+        if phase == HALF_TIME_PHASE and not said_half_time:
+            said_half_time = True
+            report(f"{stamp}Half time.")
+        if minute is not None and minute >= FULL_TIME_MINUTE:
+            if at_full_minute_since is None:
+                at_full_minute_since = clock()
+            if phase != sm.PLAY_PHASE or clock() - at_full_minute_since >= FULL_TIME_GRACE_S:
+                report(f"{stamp}Full time.")
+                break
     return score
 
 
@@ -143,7 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sm.wait_for_phase(client, sm.LINEUP_PHASE, args.timeout, is_alive=alive)
                 print("Teams are lined up. Kicking off...")
                 sm.kick_off(client, sm.PLAY_PHASE, is_alive=alive)
-            print("The ball chaser has the joystick. Close FS-UAE or press Ctrl-C to stop.")
+            print("The ball chaser has the joystick until full time. Ctrl-C stops it early.")
             score = play_match(
                 client,
                 lambda s: bc.play(client, bot, "auto", ram_map, s),
