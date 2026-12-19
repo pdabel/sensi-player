@@ -48,8 +48,16 @@ score:
 match:
   # Conflict: AI_STATE_MACHINE.md says match phase ($64 = normal play),
   # BALL_PHYSICS.md says match frame counter.
+  # Seen so far (docs/ram_notes.md): 100 ball in play; 101 for a frame or two
+  # as play stops, and all through half time; 102 a restart is ready and waits
+  # for the taker; anything else names why play stopped (restart codes in
+  # game/restarts.py) and lasts until the ball is placed for the restart.
   phase:            {addr: 0xC0F8DC, type: u16, verified: false, conflict: true}
-  sub_state:        {addr: 0xC0F8DE, type: u16, verified: false}
+  # The last restart code: copied from phase when play stops and held through
+  # 102 and the play that follows (sensi-untangled called it sub_state).
+  restart_code:     {addr: 0xC0F8DE, type: u16, verified: false}
+  # Team block ($C0F7C2 or $C0F83C) in possession; during 102 the team taking
+  # the restart.
   team_in_possession_ptr: {addr: 0xC0F8BC, type: u32, verified: false}
   ball_carrier_ptr: {addr: 0xC0F8C0, type: u32, verified: false}
   possession_a:     {addr: 0xC12A7A, type: u16, verified: false}
@@ -91,6 +99,8 @@ players:
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
   per_player: [x, y]   # logged for each of the 22 records as playerNN.<field>
+  pointed:             # records found through a long pointer, same layout
+    carrier: 0xC0F8C0  # match.ball_carrier_ptr; during phase 102 the restart taker
   objects:             # other records in the same table, same layout
     ball:        0xC1BCF8
     ball_shadow: 0xC1BD5A

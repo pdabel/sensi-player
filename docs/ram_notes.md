@@ -140,3 +140,31 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
     `+$6A` in a team block (`$C0F82C`, `$C0F8A6`), which runs only for team A
     in the first half and team B in the second, i.e. for whichever block the
     human flag was in. Not the clock.
+- Restarts, 19 Dec 2026: every stoppage in the runs above, read again with
+  `match.sub_state` (now `match.restart_code`, `$C0F8DE`) and
+  `match.team_in_possession_ptr` (`$C0F8BC`) from `probe_m3`..`m5`. When play
+  stops, phase goes 100 -> 101 (a frame or two) -> a reason code, which
+  lasts while the ball is carried to the restart spot (about 100 to 220
+  frames), then 102 until the taker plays it. `$C0F8DE` takes the same code
+  at the stop and keeps it through 102 and the play after it, so it still
+  names the restart during 102. `$C0F8BC` points at team block A
+  (`$C0F7C2`) or B (`$C0F83C`); it switches to the team taking the restart
+  at the end of the reason phase, and `match.ball_carrier_ptr` then points
+  at the taker. Codes, from where the ball left play and where it came back:
+
+  | Code | Restart | Evidence |
+  | --- | --- | --- |
+  | 0 | kick-off | after every goal and at half time; ball to (304, 369) |
+  | 1 | goal kick, left side | out over the bottom line at x 221..262, ball to (244, 664), 11 times in `chaser_idle` |
+  | 2 | goal kick, right side | out at x 398..453, ball to (364, 664), 3 times in `chaser2` |
+  | 3 | keeper's ball | keeper caught it; short (2..5 frames) before 102, may flick 102 -> 3 -> 102 |
+  | 4 | corner, left flag | out over the top line at x 142 in `chaser`; `chaser2` starts at (54, 54) |
+  | 5 | corner, right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
+  | 13 | free kick | after fouls, once with a yellow card; ball stays near the foul |
+  | 15 | not known | `probe_m5` (ball near the top line) and the demo at 8' |
+  | 17 | not known | once in `probe1` |
+  | 18 | throw-in | once, left touchline, y 229 |
+  | 19 | throw-in | both touchlines, y 284..450; how 18 differs is open |
+
+  `game/restarts.py` holds the table and `scripts/restart_log.py` prints
+  each restart live, for the on-screen check.
