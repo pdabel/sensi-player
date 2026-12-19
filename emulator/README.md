@@ -29,6 +29,14 @@ to this code only over a socket or the Lua shell.
    crashes at startup inside SDL's HIDAPI driver. Run it with
    `SDL_JOYSTICK_HIDAPI=0` (the Python launcher sets this for you).
 
+   The patch prints `lua: got line: ...` for every shell command, which buries
+   our own output. Remove it before `make` (BSD sed on macOS; drop the `''`
+   on Linux):
+
+   ```sh
+   sed -i '' '/lua: got line/d' libfsemu/src/emu/lua_shell.c
+   ```
+
    `LUA_UNSAFE` matters: FS-UAE's bundled Lua 5.2 is sandboxed, and without
    it `dofile`, `io` and `os` do not exist (`lua/src/linit.c`,
    `lua/src/lbaselib.c`). The bridge needs all three.
