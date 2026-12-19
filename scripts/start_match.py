@@ -17,11 +17,20 @@ FS-UAE boots, the recording plays, and the script waits until the match phase
 reads "line-up" (102), presses fire to kick off, waits for normal play (100)
 and leaves the emulator running for ram_probe.py or
 ram_search.py. See decision 0005 for why this replays from a cold boot.
+
+From a save state (faster and steadier; make one with save_state.py):
+
+    python scripts/start_match.py --fs-uae ~/fs-uae/fs-uae --state kickoff
+
+FS-UAE boots, the bridge restores states/kickoff.uss at once, waits a random
+0 to --jitter frames so no two starts are identical, then kicks off as above.
+See decision 0006.
 """
 
 from __future__ import annotations
 
 import argparse
+import random
 import subprocess
 import sys
 import time
@@ -33,6 +42,7 @@ from sensi_player.bridge.inputs import load_inputs, summarize
 from sensi_player.bridge.joystick import FIRE
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell
+from sensi_player.bridge.states import state_path
 from sensi_player.bridge.watch import WatchEntry, write_watch
 from sensi_player.game.ram_map import RamField, load_ram_map
 
@@ -47,12 +57,23 @@ KICK_FRAMES = 5  # fire held this long (50 Hz) takes the kick-off
 KICK_RETRY_S = 1.0  # press again after this long without play
 KICK_ATTEMPTS = 30
 POLL_S = 0.25
+# A restore lands on the next vsync; skip two so no sample predates it.
+RESTORE_FRAMES = 2
+JITTER_FRAMES = 50  # up to 1 s of waiting after a restore, 50 Hz PAL
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--record", action="store_true", help="record your menu presses instead")
     p.add_argument("--inputs", type=Path, default=DEFAULT_INPUTS)
+    p.add_argument("--state", help="start from this save state (name in states/ or a path)")
+    p.add_argument(
+        "--jitter",
+        type=int,
+        default=JITTER_FRAMES,
+        help="wait a random 0..N frames after restoring, so starts differ",
+    )
+    p.add_argument("--seed", type=int, help="seed for the jitter, to repeat a start exactly")
     p.add_argument("--fs-uae", type=Path, default=Path("fs-uae"), help="patched fs-uae binary")
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
@@ -135,6 +156,26 @@ def kick_off(
     raise AssertionError("unreachable")
 
 
+def restore(
+    client: BridgeClient,
+    path: Path,
+    jitter_frames: int,
+    rng: random.Random,
+    sleep: Callable[[float], None] = time.sleep,
+) -> int:
+    """Restore a save state, then idle a random 0..jitter_frames frames; returns the wait.
+
+    Restoring one state always replays the same match, frame for frame
+    (guess: the game's random numbers live in RAM, so they come back too).
+    Changing when the bot first touches the stick is the cheapest way to make
+    every training start a little different.
+    """
+    client.load_state(path)
+    wait = rng.randint(0, jitter_frames) if jitter_frames > 0 else 0
+    client.wait_frames(RESTORE_FRAMES + wait, sleep=sleep)
+    return wait
+
+
 def record(args: argparse.Namespace) -> int:
     args.inputs.parent.mkdir(parents=True, exist_ok=True)
     cfg = LaunchConfig(
@@ -157,9 +198,15 @@ def record(args: argparse.Namespace) -> int:
 
 
 def replay(args: argparse.Namespace) -> int:
-    if not args.inputs.exists():
+    state = state_path(args.state) if args.state else None
+    if state is not None:
+        if not state.is_file():
+            raise SystemExit(f"{state} not found; make it first with scripts/save_state.py")
+        print(f"Starting from save state {state}")
+    elif not args.inputs.exists():
         raise SystemExit(f"{args.inputs} not found; record it first with --record")
-    print(f"Replaying {args.inputs}: {summarize(load_inputs(args.inputs)).describe()}")
+    else:
+        print(f"Replaying {args.inputs}: {summarize(load_inputs(args.inputs)).describe()}")
     phase: RamField = load_ram_map(args.ram_map).get(PHASE_FIELD)
     entries = [WatchEntry(phase.name, phase.addr, phase.type, phase.ptr)]
     watch = write_watch(entries, REPO_ROOT / "runs" / "start_match_watch.txt")
@@ -168,7 +215,7 @@ def replay(args: argparse.Namespace) -> int:
         config=args.config,
         shell_port=args.port,
         print_every=0,
-        replay_inputs=args.inputs,
+        replay_inputs=None if state is not None else args.inputs,
     )
     proc: subprocess.Popen[bytes] = launch(cfg)
 
@@ -180,6 +227,9 @@ def replay(args: argparse.Namespace) -> int:
         client = BridgeClient(shell)
         client.load_bridge(BRIDGE_LUA)
         client.load_watch(watch, entries)
+        if state is not None:
+            waited = restore(client, state, args.jitter, random.Random(args.seed))
+            print(f"Restored; waited {waited} extra frames.")
 
         def show(f: int, v: int) -> None:
             print(f"  frame {f}: {PHASE_FIELD} = {v}", flush=True)

@@ -9,7 +9,9 @@ ball chaser takes over joystick port 1. Goals (with the game minute), half
 time and full time are announced in the terminal. The bot stops by itself at
 full time, or when you close the FS-UAE window, press Ctrl-C, or
 ``--seconds`` run out. ``--attach`` skips the boot and plays in a match you
-already started yourself. See docs/demo.md for what to say while it runs.
+already started yourself. ``--state kickoff`` starts from a save state made
+with save_state.py instead of replaying the menu presses (decision 0006).
+See docs/demo.md for what to say while it runs.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import argparse
 import contextlib
 import csv
 import os
+import random
 import subprocess
 import sys
 import time
@@ -32,6 +35,7 @@ from sensi_player.bots.ball_chaser import BallChaser, ChaserConfig
 from sensi_player.bridge.client import BridgeClient, Sample
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell, LuaShellError
+from sensi_player.bridge.states import state_path
 from sensi_player.bridge.watch import write_watch
 from sensi_player.game.ram_map import load_ram_map
 from sensi_player.game.state import game_minute
@@ -59,6 +63,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--attach", action="store_true", help="use an FS-UAE already in a match")
     p.add_argument("--inputs", type=Path, default=sm.DEFAULT_INPUTS)
+    p.add_argument("--state", help="start from this save state instead of the menu presses")
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
     p.add_argument("--seconds", type=float, help="stop after this long (default: never)")
@@ -155,7 +160,11 @@ class ChangeLog:
 
 def start_emulator(args: argparse.Namespace) -> subprocess.Popen[bytes]:
     """Boot FS-UAE with the recorded menu presses and wait for its Lua shell."""
-    if not args.inputs.exists():
+    if args.state:
+        state = state_path(args.state)
+        if not state.is_file():
+            raise SystemExit(f"{state} not found. Make it once with scripts/save_state.py.")
+    elif not args.inputs.exists():
         raise SystemExit(
             f"{args.inputs} not found. Record the menu presses once with\n"
             f"  python scripts/start_match.py --record --fs-uae {args.fs_uae}"
@@ -165,9 +174,10 @@ def start_emulator(args: argparse.Namespace) -> subprocess.Popen[bytes]:
         config=args.config,
         shell_port=args.port,
         print_every=0,
-        replay_inputs=args.inputs,
+        replay_inputs=None if args.state else args.inputs,
     )
-    print(f"Booting the Amiga ({args.fs_uae}) and replaying the menu presses...")
+    how = "loading a save state" if args.state else "replaying the menu presses"
+    print(f"Booting the Amiga ({args.fs_uae}) and {how}...")
     proc = launch(cfg)
     wait_for_port(args.port, args.host, is_alive=lambda: proc.poll() is None)
     return proc
@@ -191,6 +201,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         client.load_watch(watch, entries)
         try:
             if not args.attach:
+                if args.state:
+                    sm.restore(client, state_path(args.state), sm.JITTER_FRAMES, random.Random())
                 sm.wait_for_phase(client, sm.LINEUP_PHASE, args.timeout, is_alive=alive)
                 print("Teams are lined up. Kicking off...")
                 sm.kick_off(client, sm.PLAY_PHASE, is_alive=alive)

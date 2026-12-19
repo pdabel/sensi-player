@@ -17,7 +17,7 @@
 
 sensi = sensi or {}
 
-sensi.VERSION = 2
+sensi.VERSION = 3
 -- UAE input event prefix for Amiga game port 1, where player 1's joystick
 -- sits (inputevents.def: JOY2_* events are port 1).
 sensi.port_prefix = sensi.port_prefix or "JOY2_"
@@ -227,6 +227,46 @@ function sensi.apply_input()
     sensi.applied = {sensi.wanted[1], sensi.wanted[2], sensi.wanted[3],
                      sensi.wanted[4], sensi.wanted[5]}
   end
+end
+
+-- Save states (decision 0006). UAE's "statefile" option names the file that
+-- quick save and quick restore use, and restores it on the next vsync if the
+-- file already exists (cfgfile.cpp, cfgfile_parse_host). So loading is one
+-- write_config line, and saving is: delete the old file, name it, quick save.
+-- Paths must be absolute and hold no spaces or quotes: UAE's command line
+-- parser splits on spaces, and quick save rewrites a " N.uss" suffix.
+function sensi.state_command(path)
+  path = tostring(path)
+  if string.find(path, "[%s\"]") or not string.find(path, "%.uss$") then
+    error("state path must end in .uss and hold no spaces or quotes: " .. path)
+  end
+  return "statefile " .. path
+end
+
+-- Forget what the emulator was told about the stick, so the next frame
+-- sends every input again: a restored machine keeps the stick as it was
+-- when the state was saved.
+local function forget_applied()
+  sensi.set_input(0, 0, 0, 0, 0)
+  sensi.applied = {-1, -1, -1, -1, -1}
+end
+
+function sensi.load_state(path)
+  local cmd = sensi.state_command(path)
+  local f = io.open(path, "rb")
+  if f == nil then error("no save state at " .. path) end
+  f:close()
+  forget_applied()
+  uae.write_config(cmd)
+  return "ok"
+end
+
+function sensi.save_state(path)
+  local cmd = sensi.state_command(path)
+  os.remove(path)  -- an existing file would be restored, not overwritten
+  uae.write_config(cmd)
+  uae.write_config("SPC_STATESAVE 1")
+  return "ok"
 end
 
 -- Copy memory to a file, big-endian as the 68000 sees it, so Python can
