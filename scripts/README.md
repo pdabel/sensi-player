@@ -7,7 +7,7 @@
 - `demo.py`: one command for showing the project: boots, starts a match, runs the ball chaser and announces goals. See `docs/demo.md`.
 - `find_clock.py`: find the match clock hands-off. Dumps RAM every 2 s through a whole match, then ranks every value that only moved one way by how close it runs to a 0..90 minute clock. See below.
 - `ball_chaser.py`: the milestone 2 bot. Runs at the ball, dribbles at goal and shoots, through `game/state.py` and `bots/ball_chaser.py`.
-- `restart_log.py`: attach to a match you play yourself and print one line per throw-in, corner, goal kick, free kick or keeper's ball as the game sets it up: kind, code, team, taker and ball position. For checking `game/restarts.py` against the screen; also writes `runs/restarts.csv`. `--phases` prints every phase change.
+- `restart_log.py`: attach to a match you play yourself and print one line per throw-in, corner, goal kick, free kick or keeper's ball as the game sets it up: kind, code, team, taker and ball position. For checking `game/restarts.py` against the screen; also writes `runs/restarts.csv`. `--phases` prints every phase change; `--dump` saves RAM at each stoppage to search for cards and penalties.
 - `make_states.py` (milestone 3): build the pool of save states used by `SensiEnv.reset()`.
 
 ## Finding an address with ram_search.py

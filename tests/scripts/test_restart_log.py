@@ -7,7 +7,7 @@ from pathlib import Path
 from types import ModuleType
 
 from sensi_player.bridge.client import Drained, Sample
-from sensi_player.game.ram_map import load_ram_map
+from sensi_player.game.ram_map import MemoryRegion, load_ram_map
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "restart_log.py"
 
@@ -81,3 +81,44 @@ def test_run_prints_and_logs_a_goal_kick_like_chaser_idle() -> None:
     rows = log.getvalue().splitlines()
     assert rows[0].split(",") == rl.CSV_COLUMNS
     assert rows[1] == "4,7,1,goal kick,a,0,1,226.0,696.0,244.0,664.0"
+
+
+class FakeDumper:
+    def __init__(self) -> None:
+        self.paths: list[Path] = []
+
+    def dump(self, path: Path, start: int, length: int) -> Path:
+        self.paths.append(path)
+        return path
+
+
+def test_dump_moments() -> None:
+    assert rl.dump_moment(100, 101) is None
+    assert rl.dump_moment(101, 13) == "stop"
+    assert rl.dump_moment(13, 13) is None
+    assert rl.dump_moment(13, 102) == "ready"
+    assert rl.dump_moment(102, 100) is None
+    assert rl.dump_moment(None, 13) is None
+
+
+def test_run_dumps_ram_as_play_stops_and_when_ready(tmp_path: Path) -> None:
+    client = FakeClient(
+        [
+            Drained([_sample(1, 100, 1, 1), _sample(2, 101, 1, 1), _sample(3, 13, 1, 1, 13)], 0),
+            Drained([_sample(4, 102, 2, 2, 13)], 0),
+        ]
+    )
+    dumper = FakeDumper()
+    regions = [MemoryRegion("slow", 0xC00000, 0x80000)]
+    dumps = rl.StoppageDumps(dumper, tmp_path / "s", regions)
+    out = io.StringIO()
+    rl.run(client, out, keep_going=lambda: bool(client.batches), sleep=lambda s: None, dumps=dumps)
+    dumps.close()
+    assert [p.parent.name for p in dumper.paths] == ["s", "s"]
+    assert "dumped RAM as f0000003_stop" in out.getvalue()
+    index = (tmp_path / "s" / "index.csv").read_text().splitlines()
+    assert index == [
+        "label,frame,minute,phase,code,when",
+        "f0000003_stop,3,7,13,13,stop",
+        "f0000004_ready,4,7,102,13,ready",
+    ]

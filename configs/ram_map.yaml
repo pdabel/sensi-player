@@ -53,8 +53,8 @@ match:
   # for the taker; anything else names why play stopped (restart codes in
   # game/restarts.py) and lasts until the ball is placed for the restart.
   phase:            {addr: 0xC0F8DC, type: u16, verified: false, conflict: true}
-  # The last restart code: copied from phase when play stops and held through
-  # 102 and the play that follows (sensi-untangled called it sub_state).
+  # The restart code: set on the frame play stops (phase 101), held through
+  # 102, back to 100 once the ball is played (sensi-untangled: sub_state).
   restart_code:     {addr: 0xC0F8DE, type: u16, verified: false}
   # Team block ($C0F7C2 or $C0F83C) in possession; during 102 the team taking
   # the restart.

@@ -145,9 +145,9 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   `match.team_in_possession_ptr` (`$C0F8BC`) from `probe_m3`..`m5`. When play
   stops, phase goes 100 -> 101 (a frame or two) -> a reason code, which
   lasts while the ball is carried to the restart spot (about 100 to 220
-  frames), then 102 until the taker plays it. `$C0F8DE` takes the same code
-  at the stop and keeps it through 102 and the play after it, so it still
-  names the restart during 102. `$C0F8BC` points at team block A
+  frames), then 102 until the taker plays it. `$C0F8DE` takes the code on the
+  101 frame, a frame before phase does, keeps it through 102, and goes back
+  to 100 when the ball is played, so it still names the restart during 102. `$C0F8BC` points at team block A
   (`$C0F7C2`) or B (`$C0F83C`); it switches to the team taking the restart
   at the end of the reason phase, and `match.ball_carrier_ptr` then points
   at the taker. Codes, from where the ball left play and where it came back:
@@ -161,10 +161,17 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | 4 | corner, left flag | out over the top line at x 142 in `chaser`; `chaser2` starts at (54, 54) |
   | 5 | corner, right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
   | 13 | free kick | after fouls, once with a yellow card; ball stays near the foul |
-  | 15 | not known | `probe_m5` (ball near the top line) and the demo at 8' |
+  | 15 | not known | `probe_m5`: play stopped with the carrier at (446, 182), team B's; team A's #5 then took it from (561, 73), near the right flag; also the demo at 8' |
   | 17 | not known | once in `probe1` |
+  | 24, 26 | end of half or match? | only in `$C0F8DE`, with phase 101 for 860 frames at the end of `probe_m5` (24, then 26 after 200 frames) |
   | 18 | throw-in | once, left touchline, y 229 |
   | 19 | throw-in | both touchlines, y 284..450; how 18 differs is open |
 
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
+
+  Not found yet: yellow and red cards, and penalties. The one carded foul
+  on record (`probe_m3`, frame 583) shows only as code 13, the same as an
+  uncarded foul, and none of the logged addresses changed for the card. No
+  red card or penalty is in any run. `restart_log.py --dump` saves RAM at
+  each stoppage so a run with fouls can be searched for card counters.
