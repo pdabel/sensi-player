@@ -47,6 +47,7 @@ class GameState:
     own_goal: Point
     score_us: int
     score_them: int
+    minute: int | None = None  # game minutes on the match clock, 0..90; None if not sampled
 
     @property
     def in_play(self) -> bool:
@@ -119,7 +120,20 @@ def build_state(
         own_goal=own_goal,
         score_us=values[f"score.team_{human_side}"],
         score_them=values[f"score.team_{them}"],
+        minute=game_minute(values),
     )
+
+
+def game_minute(values: Mapping[str, int]) -> int | None:
+    """The match clock in game minutes.
+
+    The game keeps the minute as two decimal digits in separate bytes, ready
+    to draw, rather than as one number (docs/ram_notes.md, 19 Dec 2026).
+    """
+    tens, units = values.get("match.clock_tens"), values.get("match.clock_units")
+    if tens is None or units is None:
+        return None
+    return 10 * tens + units
 
 
 def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | None:
