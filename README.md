@@ -17,6 +17,9 @@ the decision records in [docs/decisions/](docs/decisions/), and the working rule
 - Milestone 3 (next): Gymnasium environment, starting with automatic match
   restarts and the match clock.
 
+To show it off in one command, see [docs/demo.md](docs/demo.md):
+`python scripts/demo.py --fs-uae /path/to/patched/fs-uae`.
+
 ## Layout
 
 ```
