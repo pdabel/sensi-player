@@ -41,6 +41,10 @@ cannot stall the match. Then it writes to `runs/clock/<session>/`:
 - `series.csv`: the best 40 candidates' values in every dump, with frame and
   match phase, to see when each moved.
 
+The game stores the minute as two decimal digits in separate bytes (see
+`docs/ram_notes.md`), so a clock like that ranks lower than a binary one:
+check `series.csv` for a word that jumps by 247 at each ten.
+
 If the menus set another half length, pass `--half-seconds`. A run stopped
 with Ctrl-C still gets analysed; `--analyse <session>` re-runs only the
 analysis. The run writes about 1 MB per dump (some 240 MB).

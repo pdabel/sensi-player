@@ -55,7 +55,11 @@ match:
   possession_a:     {addr: 0xC12A7A, type: u16, verified: false}
   possession_b:     {addr: 0xC12A7C, type: u16, verified: false}
   possession_contested: {addr: 0xC12A7E, type: u16, verified: false}
-  clock: null       # not yet found
+  # Game minutes as two decimal digits, one per byte: $C0B97A tens, $C0B97B
+  # units (so the word reads $0405 at 45). Found by find_clock.py, 19 Dec 2026:
+  # 45 at half time, frozen during stoppages. See docs/ram_notes.md.
+  clock_tens:  {addr: 0xC0B97A, type: u8, verified: false, note: "game minutes, tens digit"}
+  clock_units: {addr: 0xC0B97B, type: u8, verified: false, note: "game minutes, units digit"}
 
 teams:
   block_size: 0x7A

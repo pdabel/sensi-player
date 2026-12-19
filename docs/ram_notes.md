@@ -123,3 +123,18 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   defender (the restart was at the corner flag, (553, 54)), 19 throw-in at
   the right touchline (x about 560). The bot's throw-ins went straight back
   out three times running.
+- `runs/clock/20261219-191545/`, 19 Dec 2026, `find_clock.py` over most of
+  a match against an idle human team (238 dumps, one every 100 frames). The
+  **match clock** is the word at `$C0B97A`, read as two decimal digits:
+  tens in `$C0B97A`, units in `$C0B97B`. Read that way it went 4 -> 45 in
+  steps of one through the first half, held 45 while phase read 101 (half
+  time), then 46 -> 75 when the run stopped (Paul saw full time on screen
+  later). It held still through every phase-0 stretch after a goal (e.g. 13
+  from frame 2437 to 3448) and moved about once per 100 frames while the ball
+  was in play. As a plain number it jumps by 256 - 9 at each ten, which is why
+  the ranking (built for a binary counter) put it ninth. Not yet checked
+  against the on-screen clock.
+  - Two other counters run at about 0.5 per frame: `$C0F086` all match, and
+    `+$6A` in a team block (`$C0F82C`, `$C0F8A6`), which runs only for team A
+    in the first half and team B in the second, i.e. for whichever block the
+    human flag was in. Not the clock.

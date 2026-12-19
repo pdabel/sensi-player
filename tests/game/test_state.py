@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from sensi_player.game.state import GameState, Point, build_state
+from sensi_player.game.state import GameState, Point, build_state, game_minute
 
 BASE = 0xC1BEE2
 SIZE = 98
@@ -59,3 +59,10 @@ def test_no_controlled_player() -> None:
 def test_bad_side() -> None:
     with pytest.raises(ValueError):
         build_state(0, values(), "c", BASE, SIZE)
+
+
+def test_minute_from_clock_digits() -> None:
+    s = build_state(7, values(**{"match.clock_tens": 4, "match.clock_units": 5}), "a", BASE, SIZE)
+    assert s.minute == 45
+    assert build_state(7, values(), "a", BASE, SIZE).minute is None
+    assert game_minute({"match.clock_tens": 9, "match.clock_units": 0}) == 90
