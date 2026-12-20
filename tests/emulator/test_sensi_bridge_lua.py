@@ -363,3 +363,48 @@ def test_state_paths_with_spaces_or_no_uss_are_refused(tmp_path: Path) -> None:
     assert all(line.startswith("false") for line in lines[:3])
     assert "no save state" in lines[2]
     assert lines[3] == "0"
+
+
+def test_staged_steps_start_with_the_restore_and_resend(tmp_path: Path) -> None:
+    state = tmp_path / "kickoff.uss"
+    state.write_bytes(b"UAE")
+    out = run_lua(
+        f"""
+        on_uae_vsync()
+        sensi.stage(0, 0, 0, 0, 0, 1)
+        sensi.stage(1, 0, 0, 0, 1, 2)
+        print(sensi.started())
+        print(sensi.load_state_staged("{state}"))
+        on_uae_vsync(); on_uae_vsync(); on_uae_vsync(); on_uae_vsync(); on_uae_vsync()
+        print(sensi.started(), sensi.busy(), #sensi.staged)
+        for _, w in ipairs(writes) do print(w) end
+        """,
+        tmp_path,
+    )
+    all_off = "JOY2_UP 0 JOY2_DOWN 0 JOY2_LEFT 0 JOY2_RIGHT 0 JOY2_FIRE_BUTTON 0"
+    all_up_fire = "JOY2_UP 1 JOY2_DOWN 0 JOY2_LEFT 0 JOY2_RIGHT 0 JOY2_FIRE_BUTTON 1"
+    assert out.splitlines() == [
+        "-1",
+        "2",
+        "2\t0\t0",
+        f"statefile {state}",
+        all_off,  # frame 2: first step, sent whole (resend 1 of 3)
+        all_up_fire,  # frames 3-4 hold up+fire, still resent
+        all_up_fire,
+        "JOY2_UP 0 JOY2_FIRE_BUTTON 0",  # frame 5: queue done, stick let go
+    ]
+
+
+def test_stage_needs_frames_and_warp_toggles(tmp_path: Path) -> None:
+    out = run_lua(
+        """
+        print(pcall(sensi.stage, 0, 0, 0, 0, 1, 0))
+        print(sensi.stage(0, 0, 0, 0, 1, 3), sensi.clear_stage(), #sensi.staged)
+        sensi.toggle_warp()
+        print(writes[1])
+        """,
+        tmp_path,
+    )
+    lines = out.splitlines()
+    assert lines[0].startswith("false")
+    assert lines[1:] == ["1\tok\t0", "SPC_WARP 1"]

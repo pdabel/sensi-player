@@ -17,7 +17,7 @@
 
 sensi = sensi or {}
 
-sensi.VERSION = 3
+sensi.VERSION = 4
 -- UAE input event prefix for Amiga game port 1, where player 1's joystick
 -- sits (inputevents.def: JOY2_* events are port 1).
 sensi.port_prefix = sensi.port_prefix or "JOY2_"
@@ -32,6 +32,9 @@ sensi.wanted = {0, 0, 0, 0, 0}   -- up, down, left, right, fire as 0/1
 sensi.applied = {0, 0, 0, 0, 0}  -- what the emulator was last told
 sensi.queue = {}        -- timed input steps: {u, d, l, r, f, frames}
 sensi.queue_active = false
+sensi.staged = {}       -- steps waiting for load_state_staged to start them
+sensi.queue_start = nil -- frame the first step of a staged queue ran
+sensi.resend = 0        -- frames left in which every input is sent again
 sensi.sampling = true
 sensi.replay = {}       -- recorded input events: {frame, u, d, l, r, f, mouse}
 sensi.replay_pos = 1    -- next event in sensi.replay
@@ -201,6 +204,7 @@ local function next_wanted()
     end
     return
   end
+  if sensi.queue_start == nil then sensi.queue_start = sensi.frame end
   sensi.queue_active = true
   sensi.wanted = {step[1], step[2], step[3], step[4], step[5]}
   step[6] = step[6] - 1
@@ -221,6 +225,12 @@ end
 
 function sensi.apply_input()
   next_wanted()
+  if sensi.resend > 0 then
+    -- A restore may land a frame after it was asked for: keep resending so
+    -- the restored machine cannot hold on to the stick it was saved with.
+    sensi.applied = {-1, -1, -1, -1, -1}
+    sensi.resend = sensi.resend - 1
+  end
   local cmd = sensi.input_command(sensi.wanted, sensi.applied)
   if cmd ~= "" then
     uae.write_config(cmd)
@@ -258,6 +268,53 @@ function sensi.load_state(path)
   f:close()
   forget_applied()
   uae.write_config(cmd)
+  return "ok"
+end
+
+-- Steps for the next load_state_staged, which starts them in the same Lua
+-- call as the restore. Pushing them after a restore instead would start them
+-- whenever the telnet line arrived, which at warp speed is many frames late.
+function sensi.stage(u, d, l, r, f, frames)
+  local n = math.floor(tonumber(frames) or 0)
+  if n < 1 then error("frames must be >= 1") end
+  sensi.staged[#sensi.staged + 1] = {bit01(u), bit01(d), bit01(l), bit01(r), bit01(f), n}
+  return #sensi.staged
+end
+
+function sensi.clear_stage()
+  sensi.staged = {}
+  return "ok"
+end
+
+sensi.RESEND_FRAMES = 3
+
+-- Restore a state and start the staged steps from the next vsync. The frame
+-- the first step ran is kept in sensi.queue_start, so the caller can line up
+-- sampled rows with its own input timeline. Returns the step count.
+function sensi.load_state_staged(path)
+  local cmd = sensi.state_command(path)
+  local f = io.open(path, "rb")
+  if f == nil then error("no save state at " .. path) end
+  f:close()
+  forget_applied()
+  sensi.queue = sensi.staged
+  sensi.staged = {}
+  sensi.queue_start = nil
+  sensi.resend = sensi.RESEND_FRAMES
+  uae.write_config(cmd)
+  return #sensi.queue
+end
+
+-- Frame the current staged queue started on, or -1 before its first step.
+function sensi.started()
+  return sensi.queue_start or -1
+end
+
+-- Toggle warp speed (no frame limit), as FS-UAE's own warp key does: a
+-- SPC_WARP press flips it (inputdevice.cpp, AKS_WARP), so callers must keep
+-- count of what they turned on.
+function sensi.toggle_warp()
+  uae.write_config("SPC_WARP 1")
   return "ok"
 end
 

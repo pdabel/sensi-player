@@ -18,7 +18,7 @@ from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.lua_shell import LuaShellError, ShellLike
 from sensi_player.bridge.watch import WatchEntry
 
-BRIDGE_LUA_VERSION = 3
+BRIDGE_LUA_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -144,6 +144,36 @@ class BridgeClient:
         if not path.is_file():
             raise FileNotFoundError(path)
         self._eval(f"sensi.load_state({lua_string(str(path))})")
+
+    def stage(self, stick: Joystick, frames: int) -> int:
+        """Add a step for the next ``load_state_staged``; returns the staged count."""
+        if frames < 1:
+            raise ValueError("frames must be at least 1")
+        return int(self._eval(f"sensi.stage({stick.lua_args()},{frames})"))
+
+    def clear_stage(self) -> None:
+        self._eval("sensi.clear_stage()")
+
+    def load_state_staged(self, path: Path) -> int:
+        """Restore ``path`` and start the staged steps on the next vsync; returns their count.
+
+        Restore and input start in one Lua call, so the steps keep the same
+        timing against the restored game however slow the telnet link is
+        compared with the emulator (it matters at warp speed).
+        """
+        path = path.resolve()
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        return int(self._eval(f"sensi.load_state_staged({lua_string(str(path))})"))
+
+    def started(self) -> int | None:
+        """Bridge frame on which the staged steps began, or None if not yet."""
+        frame = int(self._eval("sensi.started()"))
+        return None if frame < 0 else frame
+
+    def toggle_warp(self) -> None:
+        """Flip FS-UAE's warp mode (no 50 Hz frame limit); the caller keeps count."""
+        self._eval("sensi.toggle_warp()")
 
     def wait_frames(
         self, frames: int, timeout_s: float = 10.0, sleep: Callable[[float], None] = time.sleep
