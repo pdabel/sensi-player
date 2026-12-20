@@ -32,6 +32,7 @@ KICK_GRACE = 40
 # Frames after the kick before giving up on the ball going dead; a long lob
 # from the centre spot lands in about 3 s.
 MAX_FLIGHT = 500
+PASS_HOLD = 1  # a tap: the shortest press, for the kick-off pass
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,9 @@ class Recipe:
     stick is let go for ``delay`` frames, then ``after`` (the aftertouch) is
     held ``length`` frames. ``wait`` frames of doing nothing come first, to
     test how much a late human start matters.
+
+    With ``pass_dir`` set, the kick-off is a short pass that way instead, and
+    the shot follows ``gap`` frames later, taken by whoever receives it.
     """
 
     aim: str
@@ -51,12 +55,16 @@ class Recipe:
     length: int
     pre_aim: int = 3
     wait: int = 0
+    pass_dir: str = NONE
+    gap: int = 0
 
     def __post_init__(self) -> None:
         if self.aim not in DIRECTIONS or self.after not in (*DIRECTIONS, NONE):
             raise ValueError(f"bad direction in {self}")
         if self.hold < 1 or self.pre_aim < 0 or self.delay < 0 or self.wait < 0:
             raise ValueError(f"bad timing in {self}")
+        if self.pass_dir not in (*DIRECTIONS, NONE) or self.gap < 0:
+            raise ValueError(f"bad pass in {self}")
         if self.after != NONE and self.length < 1:
             raise ValueError(f"aftertouch needs a length: {self}")
 
@@ -65,6 +73,7 @@ class Recipe:
         return (
             f"{self.aim}_h{self.hold}_{self.after}_d{self.delay}_l{self.length}"
             f"_p{self.pre_aim}_w{self.wait}"
+            + (f"_pass{self.pass_dir}{self.gap}" if self.pass_dir != NONE else "")
         )
 
     def press_frame(self) -> int:
@@ -95,6 +104,12 @@ def steps(recipe: Recipe, lead_in: int, attack_up: bool) -> list[tuple[Joystick,
     idle = lead_in + recipe.wait
     if idle > 0:
         out.append((NEUTRAL, idle))
+    if recipe.pass_dir != NONE:
+        if recipe.pre_aim > 0:
+            out.append((stick_for(recipe.pass_dir, attack_up), recipe.pre_aim))
+        out.append((stick_for(recipe.pass_dir, attack_up, fire=True), PASS_HOLD))
+        if recipe.gap > 0:
+            out.append((NEUTRAL, recipe.gap))
     if recipe.pre_aim > 0:
         out.append((stick_for(recipe.aim, attack_up), recipe.pre_aim))
     out.append((stick_for(recipe.aim, attack_up, fire=True), recipe.hold))
@@ -113,16 +128,23 @@ def grid(
     delays: Sequence[int],
     lengths: Sequence[int],
     pre_aim: int = 3,
+    passes: Sequence[str] = (NONE,),
+    gaps: Sequence[int] = (0,),
 ) -> list[Recipe]:
-    """Every combination; "no aftertouch" appears once per aim and hold, not per timing."""
+    """Every combination; "no aftertouch" appears once per aim and hold, not per timing.
+
+    ``passes`` may hold "-" for shooting straight from the kick-off; each
+    real pass direction is tried with every ``gaps`` value.
+    """
+    kick_offs = [(p, g) for p in passes for g in ((0,) if p == NONE else gaps)]
     out: list[Recipe] = []
-    for aim, hold in itertools.product(aims, holds):
+    for (pass_dir, gap), aim, hold in itertools.product(kick_offs, aims, holds):
         for after in afters:
             if after == NONE:
-                out.append(Recipe(aim, hold, NONE, 0, 0, pre_aim))
+                out.append(Recipe(aim, hold, NONE, 0, 0, pre_aim, 0, pass_dir, gap))
                 continue
             for delay, length in itertools.product(delays, lengths):
-                out.append(Recipe(aim, hold, after, delay, length, pre_aim))
+                out.append(Recipe(aim, hold, after, delay, length, pre_aim, 0, pass_dir, gap))
     return out
 
 
@@ -215,11 +237,17 @@ class Outcome:
     last_x: int = 0  # ball x in the last frame of play
     last_y: int = 0
     touches: list[int] = field(default_factory=list)  # carriers after the kick, in order
+    opponent_touched: bool = False  # an opponent (the keeper, say) had it after the kick
     max_power: int = 0  # input.fire_power_counter, to learn what the fire hold does
 
     @property
     def goal(self) -> bool:
         return self.result == "goal"
+
+    @property
+    def clean(self) -> bool:
+        """Scored with no opponent touching it: the keeper was beaten, not fumbling."""
+        return self.goal and not self.opponent_touched
 
     def corner_offset(self, geo: Geometry) -> int:
         """Ball x minus the goal centre when play stopped; big means near a post."""
@@ -231,7 +259,8 @@ class Judge:
 
     ``press`` is the frame (from the restore) of the fire press. The kicker is
     the first player seen carrying the ball; any other player who carries
-    it afterwards is a touch, so a clean lob has no touches before the goal.
+    it afterwards is a touch. A clean goal has no opponent touches; a team
+    mate receiving a kick-off pass is fine.
     """
 
     def __init__(self, press: int, geo: Geometry, side: str) -> None:
@@ -269,6 +298,8 @@ class Judge:
             return self.done
         if carrier >= 0 and carrier != self._kicker and carrier not in o.touches:
             o.touches.append(carrier)
+            if (carrier < 11) != (self.side == "a"):
+                o.opponent_touched = True
         if phase == PLAY_PHASE:
             o.max_lift = max(o.max_lift, values["ball_shadow.y"] - values["ball.y"])
             o.last_x, o.last_y = values["ball.x"], values["ball.y"]
@@ -305,13 +336,15 @@ def _with(recipe: Recipe, name: str, value: int) -> Recipe:
         return dataclasses.replace(recipe, delay=value)
     if name == "length":
         return dataclasses.replace(recipe, length=value)
+    if name == "gap":
+        return dataclasses.replace(recipe, gap=value)
     raise ValueError(f"not a timing axis: {name}")
 
 
 @dataclass(frozen=True)
 class Ranked:
     recipe: Recipe
-    clean: bool  # scored with nobody else touching the ball
+    clean: bool  # scored with no opponent touching the ball
     neighbours_scoring: int
     neighbours_tried: int
 
@@ -334,7 +367,7 @@ def rank(
             if n.key() in results:
                 tried += 1
                 scored += results[n.key()][1].goal
-        out.append(Ranked(recipe, not outcome.touches, scored, tried))
+        out.append(Ranked(recipe, outcome.clean, scored, tried))
     out.sort(key=lambda r: (not r.clean, -r.forgiveness, -r.neighbours_scoring, r.recipe.key()))
     return out
 
@@ -361,6 +394,8 @@ CSV_FIELDS = (
     "length",
     "pre_aim",
     "wait",
+    "pass_dir",
+    "gap",
     "result",
     "clean",
     "kicked_at",
@@ -370,6 +405,7 @@ CSV_FIELDS = (
     "last_x",
     "last_y",
     "touches",
+    "opponent_touched",
     "max_power",
     "dropped",
 )
@@ -386,8 +422,10 @@ def to_row(recipe: Recipe, outcome: Outcome, dropped: int = 0) -> dict[str, str]
         "length": recipe.length,
         "pre_aim": recipe.pre_aim,
         "wait": recipe.wait,
+        "pass_dir": recipe.pass_dir,
+        "gap": recipe.gap,
         "result": outcome.result,
-        "clean": int(outcome.goal and not outcome.touches),
+        "clean": int(outcome.clean),
         "kicked_at": outcome.kicked_at,
         "ended_at": outcome.ended_at,
         "restart_code": outcome.restart_code,
@@ -395,6 +433,7 @@ def to_row(recipe: Recipe, outcome: Outcome, dropped: int = 0) -> dict[str, str]
         "last_x": outcome.last_x,
         "last_y": outcome.last_y,
         "touches": " ".join(str(t) for t in outcome.touches),
+        "opponent_touched": int(outcome.opponent_touched),
         "max_power": outcome.max_power,
         "dropped": dropped,
     }
@@ -411,6 +450,8 @@ def from_row(row: Mapping[str, str]) -> tuple[Recipe, Outcome]:
         length=int(row["length"]),
         pre_aim=int(row["pre_aim"]),
         wait=int(row["wait"]),
+        pass_dir=row.get("pass_dir") or NONE,
+        gap=int(row.get("gap") or 0),
     )
     outcome = Outcome(
         result=row["result"],
@@ -421,6 +462,7 @@ def from_row(row: Mapping[str, str]) -> tuple[Recipe, Outcome]:
         last_x=int(row["last_x"]),
         last_y=int(row["last_y"]),
         touches=[int(t) for t in row["touches"].split()],
+        opponent_touched=row.get("opponent_touched") == "1",
         max_power=int(row["max_power"]),
     )
     return recipe, outcome

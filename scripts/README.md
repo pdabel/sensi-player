@@ -7,7 +7,7 @@
 - `demo.py`: one command for showing the project: boots, starts a match, runs the ball chaser and announces goals. See `docs/demo.md`.
 - `find_clock.py`: find the match clock hands-off. Dumps RAM every 2 s through a whole match, then ranks every value that only moved one way by how close it runs to a 0..90 minute clock. See below.
 - `ball_chaser.py`: the milestone 2 bot. Runs at the ball, dribbles at goal and shoots, through `game/state.py` and `bots/ball_chaser.py`.
-- `kickoff_lob.py`: find a goal straight from kick-off. Replays a kick-off save state at warp speed with every aim, fire tap and aftertouch in a grid, and writes the scoring recipes as frame-by-frame stick moves to `runs/kickoff_lob/<session>/recipes.md`. `--limit 30` for a quick look, `--resume <session>` to carry on.
+- `kickoff_lob.py`: find a goal straight from kick-off. Replays a kick-off save state at warp speed with every aim, fire tap and aftertouch in a grid, and writes the scoring recipes as frame-by-frame stick moves to `runs/kickoff_lob/<session>/recipes.md`. `--limit 30` for a quick look, `--resume <session>` to carry on, `--passes L,R` to try a kick-off pass and a shot by whoever receives it.
 - `make_states.py` (milestone 3): build the pool of save states used by `SensiEnv.reset()`.
 
 ## Finding an address with ram_search.py

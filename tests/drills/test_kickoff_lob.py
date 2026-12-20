@@ -135,7 +135,10 @@ def test_rank_puts_forgiving_clean_goals_first() -> None:
     lonely = kl.Recipe("FL", 1, "B", 0, 4)
     results[lonely.key()] = (lonely, outcome(goal=True))
     touched = kl.Recipe("FR", 2, "B", 0, 4)
-    results[touched.key()] = (touched, kl.Outcome(result="goal", touches=[11]))
+    results[touched.key()] = (
+        touched,
+        kl.Outcome(result="goal", touches=[11], opponent_touched=True),
+    )
     ranked = kl.rank(results, axes)
     assert ranked[0].recipe == kl.Recipe("F", 2, "B", 0, 4)
     assert ranked[0].forgiveness == 1.0
@@ -144,10 +147,10 @@ def test_rank_puts_forgiving_clean_goals_first() -> None:
 
 
 def test_rows_round_trip() -> None:
-    r = kl.Recipe("FR", 5, "BL", 3, 16, wait=10)
-    o = kl.Outcome("goal", 52, 150, 0, 40, 330, 60, [11, 3], 7)
+    r = kl.Recipe("FR", 5, "BL", 3, 16, wait=10, pass_dir="L", gap=20)
+    o = kl.Outcome("goal", 52, 150, 0, 40, 330, 60, [11, 3], True, 7)
     row = kl.to_row(r, o, dropped=2)
-    assert row["clean"] == "0" and row["dropped"] == "2"
+    assert row["clean"] == "0" and row["dropped"] == "2" and row["pass_dir"] == "L"
     assert kl.from_row(row) == (r, o)
 
 
@@ -164,3 +167,32 @@ def test_our_kick_off_needs_line_up_code_and_team() -> None:
     assert not kl.our_kick_off(v, 0xC0F83C)
     assert not kl.our_kick_off({**v, "match.sub_state": 3}, 0xC0F7C2)
     assert not kl.our_kick_off({**v, "match.phase": 100}, 0xC0F7C2)
+
+
+def test_kick_off_pass_comes_before_the_shot() -> None:
+    r = kl.Recipe("F", hold=2, after=kl.NONE, delay=0, length=0, pass_dir="L", gap=15)
+    assert kl.steps(r, lead_in=10, attack_up=False) == [
+        (NEUTRAL, 10),
+        (Joystick(right=True), 3),
+        (Joystick(right=True, fire=True), kl.PASS_HOLD),
+        (NEUTRAL, 15),
+        (Joystick(down=True), 3),
+        (Joystick(down=True, fire=True), 2),
+        (NEUTRAL, 1),
+    ]
+    assert r.press_frame() == 3
+    assert r.key().endswith("_passL15")
+    g = kl.grid(["F"], [2], [kl.NONE], [0], [4], passes=["-", "L"], gaps=[10, 20])
+    assert [(x.pass_dir, x.gap) for x in g] == [("-", 0), ("L", 10), ("L", 20)]
+
+
+def test_a_team_mate_receiving_is_still_clean() -> None:
+    j = kl.Judge(press=0, geo=GEO, side="a")
+    j.feed(0, frame())
+    j.feed(10, frame(carrier=0xC1BEE2 + 98 * 9))
+    assert j.feed(80, frame(phase=101, score=1, carrier=0))
+    assert j.outcome.touches == [9] and j.outcome.clean
+    j = kl.Judge(press=0, geo=GEO, side="b")
+    j.feed(0, frame(carrier=0xC1BEE2 + 98 * 20))
+    j.feed(10, frame(carrier=0xC1BEE2 + 98 * 2))
+    assert j.outcome.opponent_touched

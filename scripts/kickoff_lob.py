@@ -93,6 +93,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--delays", default="0,3,6,10", help="frames between fire and aftertouch")
     p.add_argument("--lengths", default="4,8,16,32", help="aftertouch held, frames")
+    p.add_argument(
+        "--passes",
+        default="-",
+        help="kick-off pass directions before the shot, e.g. L,R,F; - shoots straight away",
+    )
+    p.add_argument("--gaps", default="10,20,30,45", help="frames from the pass to the shot")
     p.add_argument("--pre-aim", type=int, default=3, help="frames the aim is held before fire")
     p.add_argument("--waits", default="2,5,10,20", help="late starts tried on the best recipes")
     p.add_argument("--top", type=int, default=10, help="best recipes to retry late and report")
@@ -323,7 +329,8 @@ def sweep(
         if trial.outcome.goal:
             goals += 1
             save_path(paths, recipe, trial)
-            clean = "clean" if not trial.outcome.touches else f"touched by {trial.outcome.touches}"
+            o = trial.outcome
+            clean = "clean" if o.clean else f"touched by {o.touches}"
             print(f"  GOAL {recipe.key()} ({clean}, lift {trial.outcome.max_lift})", flush=True)
         if i % 25 == 0 or i == len(todo):
             per = (time.monotonic() - t0) / i
@@ -377,11 +384,11 @@ def write_report(
         lines += [
             f"## {n}. {r.recipe.key()}",
             "",
-            f"- {'Clean: nobody else touched it.' if r.clean else f'Touched by {o.touches}.'}"
+            f"- {'Clean: no opponent touched it.' if r.clean else f'Touched by {o.touches}.'}"
             f" Highest point {o.max_lift} pitch units above its shadow;"
             f" in the net {o.ended_at - o.kicked_at} frames after the kick,"
             f" {abs(o.last_x - setup.geo.goal_centre_x)} units from the goal centre.",
-            f"- Neighbours (one step more or less on hold, pause or aftertouch) that also"
+            f"- Neighbours (one step more or less on hold, pause, aftertouch or gap) that also"
             f" score: {r.neighbours_scoring} of {r.neighbours_tried}.",
             f"- Late start: {', '.join(late) if late else 'not tried'}.",
             "",
@@ -400,8 +407,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     afters = kl.parse_dirs(args.afters, allow_none=True)
     holds, delays, lengths = (kl.parse_list(x) for x in (args.holds, args.delays, args.lengths))
     waits = kl.parse_list(args.waits)
-    recipes = kl.grid(aims, holds, afters, delays, lengths, args.pre_aim)
-    axes = {"hold": holds, "delay": delays, "length": lengths}
+    passes = kl.parse_dirs(args.passes, allow_none=True)
+    gaps = kl.parse_list(args.gaps)
+    recipes = kl.grid(aims, holds, afters, delays, lengths, args.pre_aim, passes, gaps)
+    axes = {"hold": holds, "delay": delays, "length": lengths, "gap": gaps}
 
     session = args.resume or time.strftime("%Y%m%d-%H%M%S")
     folder = RUNS / session
