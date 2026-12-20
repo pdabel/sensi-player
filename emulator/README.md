@@ -59,7 +59,10 @@ The Lua diff is not vendored here yet; check its licence before adding it.
   boot (decision 0005).
 - `sensi_bridge.lua` saves and restores FS-UAE save states through
   `uae.write_config("statefile <path>")` and the quick save event
-  (decision 0006).
+  (decision 0006). `sensi.stage` and `sensi.load_state_staged` queue stick
+  steps that start in the same Lua call as a restore, so drills keep
+  frame-exact timing at warp speed; `sensi.toggle_warp` sends `SPC_WARP`,
+  which flips FS-UAE's warp mode like its own warp key.
 - `default.lua`: startup script. With `SENSI_RECORD` or `SENSI_REPLAY` set it
   records or replays input from the first frame. Loads `sensi_bridge.lua`, reads the watch
   file (`SENSI_WATCH`, default `runs/ram_watch.txt`) and prints values such as

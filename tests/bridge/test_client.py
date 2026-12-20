@@ -135,3 +135,29 @@ def test_wait_frames_returns_once_enough_vsyncs_ran(
 ) -> None:
     lua_shell.execute("tick(3)")
     assert client.wait_frames(2, sleep=lambda s: lua_shell.execute("tick(1)")) == 5
+
+
+def test_staged_restore_reports_its_start_frame(
+    client: BridgeClient, lua_shell: LuaShell, tmp_path: Path
+) -> None:
+    state = tmp_path / "k.uss"
+    state.write_bytes(b"UAE")
+    assert client.stage(FIRE, 2) == 1
+    assert client.load_state_staged(state) == 1
+    assert client.started() is None
+    lua_shell.execute("tick(3)")
+    assert client.started() == 1
+    client.toggle_warp()
+    writes = lua_shell.execute("for _, w in ipairs(writes) do print(w) end")
+    assert writes[0] == f"statefile {state.resolve()}"
+    assert writes[-1] == "SPC_WARP 1"
+
+
+def test_stage_needs_frames_and_staged_restore_needs_the_file(
+    client: BridgeClient, tmp_path: Path
+) -> None:
+    with pytest.raises(ValueError):
+        client.stage(FIRE, 0)
+    client.clear_stage()
+    with pytest.raises(FileNotFoundError):
+        client.load_state_staged(tmp_path / "missing.uss")
