@@ -14,6 +14,10 @@ runs/kickoff_lob/<session>/:
   human's slower start matters.
 - paths/<recipe>.csv: the ball's flight for every goal.
 
+If the computer kicks off in that state, the script first lets the game
+run hands off until our team kicks off (after conceding, or at half time)
+and saves that as states/kickoff_ours.uss, which later runs reuse.
+
 The first run finds when the kicker accepts fire (about ten tries), then
 sweeps the grid; --limit N stops early for a quick look, and --resume
 <session> carries on where a run stopped. Keep hands off the stick. States
@@ -38,7 +42,7 @@ from sensi_player.bridge.client import BridgeClient
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell
-from sensi_player.bridge.states import state_path
+from sensi_player.bridge.states import state_path, wait_for_file
 from sensi_player.bridge.watch import WatchEntry, write_watch
 from sensi_player.drills import kickoff_lob as kl
 from sensi_player.game.ram_map import RamMap, load_ram_map
@@ -48,6 +52,7 @@ WATCH = (
     "match.phase",
     "match.sub_state",
     "match.ball_carrier_ptr",
+    "match.team_in_possession_ptr",
     "score.team_a",
     "score.team_b",
     "team_a.human_flag",
@@ -69,6 +74,8 @@ POLL_S = 0.01
 # frames, in case the game reads the stick every other frame; the found
 # frame may therefore be one early, which every recipe shares.
 PROBE_HOLD = 2
+MAKE_STATE_FRAMES = 50 * 60 * 15  # 15 minutes of play at 50 Hz
+MAKE_STATE_TIMEOUT_S = 3600.0  # wall clock, in case warp is off
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -125,6 +132,7 @@ def replay(
     feed: Callable[[int, dict[str, int]], bool],
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    timeout_s: float = TRY_TIMEOUT_S,
 ) -> int:
     """Restore ``state`` with ``plan`` staged; feed frames (counted from its start) until done.
 
@@ -138,7 +146,7 @@ def replay(
     client.load_state_staged(state)
     start: int | None = None
     dropped = 0
-    deadline = clock() + TRY_TIMEOUT_S
+    deadline = clock() + timeout_s
     while True:
         drained = client.drain()
         dropped += drained.dropped
@@ -150,7 +158,7 @@ def replay(
             if feed(sample.frame - start, sample.values):
                 return dropped
         if clock() > deadline:
-            raise TimeoutError("a try ran past its time limit; is FS-UAE paused?")
+            raise TimeoutError("a replay ran past its time limit; is FS-UAE paused?")
         sleep(POLL_S)
 
 
@@ -164,6 +172,44 @@ def look(client: BridgeClient, state: Path) -> dict[str, int]:
 
     replay(client, state, [(NEUTRAL, 10)], keep)
     return seen
+
+
+def make_our_kick_off(
+    client: BridgeClient,
+    state: Path,
+    out: Path,
+    block: int,
+    is_alive: Callable[[], bool] = lambda: True,
+) -> Path:
+    """Let the game run hands off from ``state`` until we kick off, and save that line-up.
+
+    Our idle team concedes sooner or later, and the second half starts with
+    the other team's kick-off, so one comes within a half. The game waits
+    for our fire press, so the line-up is still on when the save lands.
+    """
+    print(f"The computer kicks off in {state.name}; letting it play until we kick off...")
+    found: list[int] = []
+
+    def watch(rel: int, values: dict[str, int]) -> bool:
+        if kl.our_kick_off(values, block):
+            found.append(rel)
+            return True
+        if rel > MAKE_STATE_FRAMES:
+            raise SystemExit("No kick-off for our team in 15 minutes of play; save one by hand.")
+        return False
+
+    replay(client, state, [(NEUTRAL, 1)], watch, timeout_s=MAKE_STATE_TIMEOUT_S)
+    sample = client.snapshot()
+    if sample is None or not kl.our_kick_off(sample.values, block):
+        raise SystemExit("Our kick-off line-up ended before it could be saved; run again.")
+    size = save_and_wait(client, out, is_alive)
+    print(f"Saved our kick-off ({found[0] // 50} s of play in) to {out} ({size // 1024} KB).")
+    return out
+
+
+def save_and_wait(client: BridgeClient, path: Path, is_alive: Callable[[], bool]) -> int:
+    client.save_state(path)
+    return wait_for_file(path, is_alive=is_alive)
 
 
 def run_trial(client: BridgeClient, setup: Setup, recipe: kl.Recipe) -> Trial:
@@ -372,6 +418,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     watch = write_watch(entries, folder / "watch.txt")
 
     proc: subprocess.Popen[bytes] | None = None
+
+    def alive() -> bool:
+        return proc is None or proc.poll() is None
+
     if not args.attach:
         cfg = LaunchConfig(
             fs_uae=args.fs_uae, config=args.config, shell_port=args.port, print_every=0
@@ -389,6 +439,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         try:
             first = look(client, state)
             side = kl.our_side(first)
+            block = ram_map.get(f"team_{side}.opposing_team_ptr").addr
+            if not kl.our_kick_off(first, block):
+                ours = state.with_name(f"{state.stem}_ours{state.suffix}")
+                if not ours.is_file():
+                    make_our_kick_off(client, state, ours, block, alive)
+                state = ours
+                first = look(client, state)
+                if not kl.our_kick_off(first, block):
+                    raise SystemExit(f"{state} is not our kick-off either; delete it and rerun.")
+                print(f"Using {state.name}, where we kick off.")
             setup = Setup(state, geo, side, kl.attacks_up(first, side), 0)
             print(f"Port 1 is team {side}, attacking {'up' if setup.attack_up else 'down'}.")
             lead_in = args.lead_in if args.lead_in is not None else meta.get("lead_in")

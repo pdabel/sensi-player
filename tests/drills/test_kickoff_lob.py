@@ -156,3 +156,11 @@ def test_parsing_lists() -> None:
     assert kl.parse_dirs("f,bl,-", allow_none=True) == ["F", "BL", "-"]
     with pytest.raises(ValueError):
         kl.parse_dirs("-", allow_none=False)
+
+
+def test_our_kick_off_needs_line_up_code_and_team() -> None:
+    v = {"match.phase": 102, "match.sub_state": 0, "match.team_in_possession_ptr": 0xC0F7C2}
+    assert kl.our_kick_off(v, 0xC0F7C2)
+    assert not kl.our_kick_off(v, 0xC0F83C)
+    assert not kl.our_kick_off({**v, "match.sub_state": 3}, 0xC0F7C2)
+    assert not kl.our_kick_off({**v, "match.phase": 100}, 0xC0F7C2)

@@ -186,6 +186,23 @@ def attacks_up(values: Mapping[str, int], side: str) -> bool:
     return keeper > values["ball.y"]
 
 
+LINEUP_PHASE = 102
+KICK_OFF_CODE = 0  # match.sub_state during a kick-off line-up (PR 8 restart codes)
+
+
+def our_kick_off(values: Mapping[str, int], block: int) -> bool:
+    """True while our team lines up to take a kick-off.
+
+    During a line-up match.team_in_possession_ptr points at the team block
+    that takes the restart (docs/ram_notes.md, PR 8); ``block`` is ours.
+    """
+    return (
+        values["match.phase"] == LINEUP_PHASE
+        and values["match.sub_state"] == KICK_OFF_CODE
+        and values["match.team_in_possession_ptr"] % 0x1000000 == block
+    )
+
+
 @dataclass
 class Outcome:
     """What one replay did. ``result`` is goal, no_kick, timeout or stopped."""

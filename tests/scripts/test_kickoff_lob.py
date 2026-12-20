@@ -27,6 +27,7 @@ klo = _load("kickoff_lob")
 
 READY = 77  # first frame after the restore at which fire kicks off
 GEO = kl.Geometry(0xC1BEE2, 98)
+BLOCK_A, BLOCK_B = 0xC0F7C2, 0xC0F83C
 
 
 class FakeGame:
@@ -87,6 +88,7 @@ class FakeGame:
             "match.phase": phase,
             "match.sub_state": sub,
             "match.ball_carrier_ptr": 0xC1BEE2 + 98 * 10,
+            "match.team_in_possession_ptr": BLOCK_A,
             "score.team_a": self.score,
             "score.team_b": 0,
             "team_a.human_flag": 1,
@@ -145,3 +147,33 @@ def test_sweep_logs_goals_and_report_names_the_moves(tmp_path: Path) -> None:
     assert "Late start: 5: goal." in text
     assert "frames 3-4 (40 ms): up + fire" in text
     assert "frames 5-12 (160 ms): down" in text
+
+
+class CpuKicksOff(FakeGame):
+    """The other team kicks off; our kick-off line-up comes 200 frames in and stays."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.saved: list[Path] = []
+
+    def _values(self, rel: int) -> dict[str, int]:
+        v = super()._values(rel)
+        v["match.team_in_possession_ptr"] = BLOCK_B if rel < 200 else BLOCK_A
+        v["match.phase"] = 102 if rel < 20 or rel >= 200 else 100
+        return v
+
+    def snapshot(self) -> Sample:
+        return Sample(self.frame, self._values(self.frame - (self.start or 0)))
+
+    def save_state(self, path: Path) -> None:
+        path.write_bytes(b"UAE")
+        self.saved.append(path)
+
+
+def test_makes_a_state_where_we_kick_off(tmp_path: Path) -> None:
+    game = CpuKicksOff()
+    state = tmp_path / "k.uss"
+    first = klo.look(game, state)
+    assert not kl.our_kick_off(first, BLOCK_A)
+    out = klo.make_our_kick_off(game, state, tmp_path / "k_ours.uss", BLOCK_A)
+    assert game.saved == [out] and out.read_bytes() == b"UAE"
