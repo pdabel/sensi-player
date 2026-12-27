@@ -12,7 +12,7 @@ def test_repo_ram_map_flattens_groups_and_teams() -> None:
     assert ram.get("camera.x").addr == 0xC0EF8C
     assert ram.get("camera.x").type == "s16"
     assert ram.get("team_a.ctrl_x").addr == 24
-    assert ram.get("match.phase").conflict
+    assert ram.get("match.phase").verified
     assert ram.get("score.team_b").verified
     assert ram.get("team_b.controlled_player_ptr").addr == 0xC0F83C + 0x1C
     assert ram.memory_layout == "a500_slow_ram"

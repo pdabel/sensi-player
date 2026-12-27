@@ -6,11 +6,11 @@ reads 102 until the taker plays the ball. The same code is copied to
 ``match.restart_code``, which keeps it through 102, so a reader that joins
 during 102 still knows what kind of restart it is.
 
-The codes below come from Paul's recorded runs (docs/ram_notes.md, 16-19 Dec
+The codes below come from Paul's recorded runs (docs/ram_notes.md, 16-27 Dec
 2026): where the ball went out and where it was put back. "Left" and "right"
-are low and high pitch x, as the game stores it. None of them has been
-checked against the screen yet; scripts/restart_log.py prints each restart
-so that it can be.
+are as the taking team sees it, facing the goal it attacks, so the same code
+sits at low pitch x at one end and high x at the other. Paul checked the
+named codes against the screen with scripts/restart_log.py on 27 Dec 2026.
 """
 
 from __future__ import annotations
@@ -46,19 +46,18 @@ class RestartCode:
 
 RESTART_CODES: Mapping[int, RestartCode] = {
     0: RestartCode(RestartKind.KICK_OFF, "after a goal, at half time, or the first kick-off"),
-    1: RestartCode(RestartKind.GOAL_KICK, "ball out left of the goal centre; taken from x 244"),
-    2: RestartCode(RestartKind.GOAL_KICK, "ball out right of the goal centre; taken from x 364"),
+    1: RestartCode(RestartKind.GOAL_KICK, "from the taking team's left of the goal"),
+    2: RestartCode(RestartKind.GOAL_KICK, "from the taking team's right of the goal"),
     3: RestartCode(RestartKind.KEEPER_BALL, "keeper caught or picked up the ball"),
-    4: RestartCode(RestartKind.CORNER, "out over the goal line left of the goal; left flag"),
-    5: RestartCode(RestartKind.CORNER, "out over the goal line right of the goal; right flag"),
+    4: RestartCode(RestartKind.CORNER, "from the taking team's left flag"),
+    5: RestartCode(RestartKind.CORNER, "from the taking team's right flag"),
+    11: RestartCode(RestartKind.UNKNOWN, "seen once at 90', taken where play stopped"),
     13: RestartCode(RestartKind.FREE_KICK, "foul; a yellow card shows as 13 too"),
     14: RestartCode(RestartKind.PENALTY, "Paul saw it on screen, 27 Dec 2026"),
     15: RestartCode(RestartKind.UNKNOWN, "seen twice; once taken from near the right flag"),
-    16: RestartCode(RestartKind.THROW_IN, "Paul saw it on screen: top-left quarter of the pitch"),
+    16: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul, 27 Dec 2026"),
     17: RestartCode(RestartKind.UNKNOWN, "seen once; not identified"),
-    18: RestartCode(
-        RestartKind.THROW_IN, "seen once, left touchline; how it differs from 19 is open"
-    ),
+    18: RestartCode(RestartKind.THROW_IN, "how 16, 18 and 19 differ is open"),
     19: RestartCode(RestartKind.THROW_IN, "seen at both touchlines"),
     24: RestartCode(RestartKind.UNKNOWN, "restart code only, with phase 101: end of half?"),
     26: RestartCode(RestartKind.UNKNOWN, "followed 24 after 200 frames, phase still 101"),

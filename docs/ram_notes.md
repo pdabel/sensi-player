@@ -9,6 +9,8 @@ address when you flip `verified` to true.
 | `$C0EFCE` | `score.team_b` | `runs/probe_m3.csv`: went 0 -> 1 at frame 1416, when Paul saw the computer (team B, `human_flag` 0) score; stayed 1 to the end | 2026-12-16 |
 | `$C0B97A` | `match.clock_tens` | `runs/clock/20261219-191545`: read as tens/units digits it went 4 -> 45 through the first half, held 45 at half time and froze after goals; Paul then watched `ram_probe.py` live and the digits matched the on-screen clock | 2026-12-19 |
 | `$C0B97B` | `match.clock_units` | as `$C0B97A`, same run and the same live check | 2026-12-19 |
+| `$C0F8DC` | `match.phase` | Paul played a match from `states/kickoff.uss` with `restart_log.py --phases` running: every restart it named (corners, goal kicks, fouls, throw-ins) matched the screen as far as he noticed, plus a penalty (14) and a throw-in (16) new to the table | 2026-12-27 |
+| `$C0F8DE` | `match.restart_code` | as `$C0F8DC`, same match; the printed kind comes from this field during 102 | 2026-12-27 |
 
 ## Observations, not yet verified
 
@@ -155,11 +157,11 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | Code | Restart | Evidence |
   | --- | --- | --- |
   | 0 | kick-off | after every goal and at half time; ball to (304, 369) |
-  | 1 | goal kick, left side | out over the bottom line at x 221..262, ball to (244, 664), 11 times in `chaser_idle` |
-  | 2 | goal kick, right side | out at x 398..453, ball to (364, 664), 3 times in `chaser2` |
+  | 1 | goal kick, taker's left (see 27 Dec below) | out over the bottom line at x 221..262, ball to (244, 664), 11 times in `chaser_idle` |
+  | 2 | goal kick, taker's right | out at x 398..453, ball to (364, 664), 3 times in `chaser2` |
   | 3 | keeper's ball | keeper caught it; short (2..5 frames) before 102, may flick 102 -> 3 -> 102 |
-  | 4 | corner, left flag | out over the top line at x 142 in `chaser`; `chaser2` starts at (54, 54) |
-  | 5 | corner, right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
+  | 4 | corner, attacker's left flag | out over the top line at x 142 in `chaser`; `chaser2` starts at (54, 54) |
+  | 5 | corner, attacker's right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
   | 13 | free kick | after fouls, once with a yellow card; ball stays near the foul |
   | 14 | penalty | Paul saw one for the computer on screen with `restart_log.py`, 27 Dec 2026 |
   | 15 | not known | `probe_m5`: play stopped with the carrier at (446, 182), team B's; team A's #5 then took it from (561, 73), near the right flag; also the demo at 8' |
@@ -177,3 +179,25 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   uncarded foul, and none of the logged addresses changed for the card. No
   red card is in any run. `restart_log.py --dump` saves RAM at
   each stoppage so a run with fouls can be searched for card counters.
+- `runs/restarts.csv`, 27 Dec 2026: Paul's on-screen check, a whole match
+  from `states/kickoff.uss` against the computer, 37 restarts. Team block
+  B (the computer in the first half, `human_flag` 0) attacked the top goal
+  (y 49) all match, and block A defended it; the human flag swapped blocks at
+  half time, so the blocks are ends, not clubs. That fixes left and right:
+  - Corners: 5 from (553, 54) after the ball went out at x 415 and 379 over
+    the top line, but also from (54, 684) after x 185 over the bottom line; 4
+    from (553, 684) after x 436 over the bottom line. So 4 and 5 are the
+    attacking team's left and right flags, not low and high x.
+  - Goal kicks: at the bottom goal 1 went to (244, 664) and 2 to (364, 664);
+    at the top goal 2 went to (244, 74) twice. Same rule: 1 and 2 are the
+    taking team's left and right.
+  - Throw-ins, all taken by B: 16 at (49, 423) and (49, 394), left
+    touchline; 18 at (558, 668) and (558, 526) and 19 at (558, 417), right
+    touchline. Earlier runs had 18 and 19 on the left too, so side alone does
+    not separate them.
+  - 14 was a penalty: ball to (304, 631), 67 units out from the bottom goal
+    line. 11 appeared once, at 90', taken by A's #6 from (173, 519) near where
+    play stopped; not identified.
+  - Kick-offs after goals went to the team that conceded, by #11; goal kicks
+    and keeper's balls to #1. That fits `team_in_possession_ptr` and the
+    carrier pointer, though Paul did not check those lines one by one.
