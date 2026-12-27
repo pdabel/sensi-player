@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,7 @@ from sensi_player.env.observation import LIMIT, OBSERVATION_SIZE, FloatArray, ob
 from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
 from sensi_player.game.ram_map import RamMap, load_ram_map
-from sensi_player.game.restarts import STOPPING_PHASE
+from sensi_player.game.restarts import PLAY_PHASE, READY_PHASE, STOPPING_PHASE
 
 log = logging.getLogger(__name__)
 
@@ -41,6 +41,12 @@ HALF_OVER_DECISIONS = 3
 # The patched FS-UAE now and then crashes while it loads its Lua script (2 of 8
 # started together on Paul's Mac, 27 Dec 2026), so a failed start gets more tries.
 START_ATTEMPTS = 4
+SKIP_FRAMES = 10  # at a time, while men walk to a restart
+LONGEST_SKIP = 1500  # frames, 30 s; the longest stoppage on record took about 600
+# The game plays on through the 90th minute, so the clock alone does not end a
+# match. These are fouling_bot.py's signs of the final whistle, in frames.
+WHISTLE_STOPPING = 50  # phase 101 this long
+WHISTLE_STOPPED = 400  # any stoppage this long after 90'
 
 
 @dataclass(frozen=True)
@@ -54,6 +60,10 @@ class EnvConfig:
     # The lessons' settings (env.lessons). They make it another game than a match.
     clear_opponents: bool = False  # keep the other team, keeper too, off the pitch
     end_when_out: bool = False  # the episode is over once play stops for any reason
+    # Let the men walk to a restart without asking the policy, whose stick does
+    # nothing meanwhile. About half of a match is spent like that.
+    skip_stoppages: bool = False
+    whole_match: bool = False  # go on through half time, until the final whistle
     weights: RewardWeights = field(default_factory=RewardWeights)
 
 
@@ -83,6 +93,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._view: MatchView | None = None
         self._steps = 0
         self._stopping = 0  # decisions in a row that read phase 101
+        self._stopped_at: int | None = None  # frame play stopped at, from 90' on
         self._values: Mapping[str, int] = {}  # the last sampled row
 
     @property
@@ -101,6 +112,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._rewards = RewardTracker(self._config.weights)
         self._steps = 0
         self._stopping = 0
+        self._stopped_at = None
         return observe(self._view), {"state": state.stem, "idle_frames": idle}
 
     def step(self, action: np.int64) -> tuple[FloatArray, float, bool, bool, dict[str, Any]]:
@@ -113,6 +125,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                 # Every time, because they run back as soon as they are let go.
                 self._stepper.write_words(self._clearing.words(self._values))
             sample = self._stepper.step(stick, self._config.frames_per_step)
+            if self._config.skip_stoppages:
+                sample = self._skip_stoppage(self._stepper, sample)
         except StepperError as exc:
             # One dead emulator must not end days of training: cut the episode
             # short, and the next reset starts another.
@@ -135,7 +149,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         goal = "goal" in parts or "conceded" in parts
         # The score changes on the very frame play stops, so a goal is never missed.
         out = self._config.end_when_out and before.in_play and not now.in_play
-        half_over = self._half_over(before, now)
+        whole = self._config.whole_match
+        half_over = self._match_over(now) if whole else self._half_over(before, now)
         terminated = (goal and self._config.end_on_goal) or out or half_over
         truncated = not terminated and self._steps >= self._config.max_steps
         info = {
@@ -146,7 +161,23 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         if terminated or truncated:
             info["steps"] = self._steps
             info["outcome"] = _outcome(parts, half_over, truncated)
+            if whole:
+                info["outcome"] = _result(now) if half_over else "time"
+            info["score_us"], info["score_them"] = now.score_us, now.score_them
         return observe(now, before), float(sum(parts.values())), terminated, truncated, info
+
+    def save_state(self, path: Path) -> None:
+        """Save the match as it is now; the file is written during the next step."""
+        if self._stepper is None:
+            raise RuntimeError("call reset() before save_state()")
+        self._stepper.save_state(path)
+
+    def is_good_start(self, path: Path) -> bool:
+        """Whether a save state comes back running and in open play. Loses the match."""
+        if self._stepper is None:
+            raise RuntimeError("call reset() before is_good_start()")
+        in_play = self._look(self._stepper.load_state(path)).in_play
+        return in_play and self._stepper.is_running()
 
     def close(self) -> None:
         if self._stepper is not None:
@@ -174,7 +205,34 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
 
     def _look(self, sample: Sample) -> MatchView:
         self._values = sample.values
-        return self._views.build(sample.frame, sample.values)
+        try:
+            return self._views.build(sample.frame, sample.values)
+        except (RuntimeError, ValueError):
+            # For a moment at half time, and once the match is over, no team is
+            # ours. In a whole match look again next time instead of giving up.
+            if not self._config.whole_match or self._view is None:
+                raise
+            return replace(
+                self._view, frame=sample.frame, phase=sample.values["match.phase"], restart=None
+            )
+
+    def _skip_stoppage(self, stepper: Stepper, sample: Sample) -> Sample:
+        start = sample
+        while (
+            sample.values["match.phase"] not in (PLAY_PHASE, READY_PHASE, STOPPING_PHASE)
+            and sample.frame - start.frame < LONGEST_SKIP
+        ):
+            sample = stepper.step(NEUTRAL, SKIP_FRAMES)
+        return sample
+
+    def _match_over(self, now: MatchView) -> bool:
+        if now.minute < HALF_ENDS[-1] or now.in_play:
+            self._stopped_at = None
+            return False
+        if self._stopped_at is None:
+            self._stopped_at = now.frame
+        limit = WHISTLE_STOPPING if now.phase == STOPPING_PHASE else WHISTLE_STOPPED
+        return now.frame - self._stopped_at >= limit
 
     def _half_over(self, before: MatchView, now: MatchView) -> bool:
         self._stopping = self._stopping + 1 if now.phase == STOPPING_PHASE else 0
@@ -191,6 +249,12 @@ def _outcome(parts: Mapping[str, float], half_over: bool, truncated: bool) -> st
     if half_over:
         return "half"
     return "time" if truncated else "out"
+
+
+def _result(view: MatchView) -> str:
+    if view.score_us == view.score_them:
+        return "draw"
+    return "win" if view.score_us > view.score_them else "defeat"
 
 
 def watch_entries(ram_map: RamMap) -> list[WatchEntry]:

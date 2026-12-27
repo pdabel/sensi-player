@@ -47,6 +47,9 @@ class FakeStepper:
         self.frame += 2
         return Sample(self.frame, dict(self.row))
 
+    def save_state(self, path: Path) -> None:
+        raise AssertionError("not asked for")
+
     def write_words(self, words: Mapping[int, int]) -> None:
         raise AssertionError("a match must not be tampered with")
 
@@ -182,3 +185,45 @@ def test_a_frozen_game_is_not_played(match_row: Rows) -> None:
     env = SensiEnv(lambda: Frozen(match_row()), [STATE], load_ram_map())
     with pytest.raises(StepperError, match="frozen"):
         env.reset(seed=0)
+
+
+WHOLE = EnvConfig(jitter_frames=0, whole_match=True, end_on_goal=False, skip_stoppages=True)
+
+
+def test_a_stoppage_is_skipped_but_not_the_restart(match_row: Rows) -> None:
+    corner = [{"match.phase": 101}, {"match.phase": 4}, {}, {}, {"match.phase": 102}]
+    stepper = FakeStepper(match_row("open_play_second_half"), corner)
+    env = make(stepper, EnvConfig(jitter_frames=0, skip_stoppages=True))
+    env.reset(seed=0)
+    env.step(np.int64(0))
+    env.step(np.int64(1))
+    assert env.view is not None and env.view.phase == 102
+    assert [frames for _, frames in stepper.sticks] == [4, 4, 10, 10, 10]
+    assert all(stick == NEUTRAL for stick, _ in stepper.sticks[2:])
+
+
+def test_a_whole_match_goes_on_through_half_time(match_row: Rows) -> None:
+    row = match_row("open_play_second_half", **{"match.clock_tens": 4, "match.clock_units": 5})
+    nobody = {"team_a.human_flag": 0, "match.phase": 101}
+    swapped = {"team_b.human_flag": 1, "match.phase": 102}
+    env = make(FakeStepper(row, [{"match.phase": 101}, {}, {}, {}, nobody, swapped]), WHOLE)
+    env.reset(seed=0)
+    assert not any(env.step(np.int64(0))[2] for _ in range(6))
+    assert env.view is not None and env.view.side == "b"
+
+
+@pytest.mark.parametrize(("goals", "outcome"), [(1, "defeat"), (7, "draw"), (8, "win")])
+def test_a_whole_match_ends_at_the_whistle(match_row: Rows, goals: int, outcome: str) -> None:
+    row = match_row("open_play_second_half", **{"match.clock_tens": 9, "match.clock_units": 0})
+    # The bot's club is the first in the table, so score.team_a; the other has 7.
+    script = [{}, {"score.team_a": goals}, {"match.phase": 101}]
+    env = make(FakeStepper(row, script), WHOLE)
+    env.reset(seed=0)
+    steps = 0
+    while True:
+        _, _, ended, cut, info = env.step(np.int64(0))
+        steps += 1
+        if ended or cut:
+            break
+    assert info["outcome"] == outcome and (info["score_us"], info["score_them"]) == (goals, 7)
+    assert steps == 3 + 13  # 50 frames after play stopped, 4 at a time

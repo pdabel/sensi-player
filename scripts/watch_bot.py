@@ -8,6 +8,11 @@
 
 A window shows the game at normal speed, in exact timing. ``--fast`` hides it
 and only counts. You can watch while training goes on; it reads the last save.
+``--match`` plays whole matches against the computer from kick-off and counts
+wins, draws and defeats; with ``--fast`` several at once. That is lesson 2's exam:
+
+    python scripts/watch_bot.py --fs-uae ~/fs-uae/fs-uae --run lesson2 --match --fast --tries 20
+
 The bot picks its moves by chance, as in training; ``--best`` always takes the
 one it likes most.
 """
@@ -23,11 +28,17 @@ from pathlib import Path
 import numpy as np
 import train as training
 
-from sensi_player.env.lessons import LESSONS
+from sensi_player.env.lessons import LESSONS, WHOLE_MATCH
 from sensi_player.env.sensi_env import SensiEnv
-from sensi_player.train.games import single_env
+from sensi_player.train.games import single_env, training_envs
 from sensi_player.train.learner import Learner, load_latest
-from sensi_player.train.snapshots import DECISIONS_PER_S, read_snapshots, snapshot_path
+from sensi_player.train.snapshots import (
+    DECISIONS_PER_S,
+    Try,
+    play_tries,
+    read_snapshots,
+    snapshot_path,
+)
 from sensi_player.train.trainer import describe
 
 WORDS = {
@@ -37,6 +48,9 @@ WORDS = {
     "time": "ran out of time",
     "half": "end of the half",
     "lost": "the emulator stopped",
+    "win": "won",
+    "draw": "drew",
+    "defeat": "lost",
 }
 
 
@@ -47,6 +61,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--save", default="latest", help="latest, or a snapshot's number; 0 is untrained"
     )
     p.add_argument("--list", action="store_true", help="list the snapshots and stop")
+    p.add_argument("--run", default="lesson1", help="name of the training run")
+    p.add_argument("--match", action="store_true", help="whole matches against the computer")
+    p.add_argument("--copies", type=int, default=4, help="matches at once with --match --fast")
     p.add_argument("--tries", type=int, default=10)
     p.add_argument("--fast", action="store_true", help="no window, as fast as it goes")
     p.add_argument("--best", action="store_true", help="always the likeliest move")
@@ -79,8 +96,30 @@ def play(env: SensiEnv, learner: Learner, tries: int, seed: int, best: bool) -> 
                 break
         outcomes[info["outcome"]] += 1
         seconds = info["steps"] / DECISIONS_PER_S
-        print(f"Try {n}: {WORDS[info['outcome']]} ({seconds:.0f} s)", flush=True)
+        score = f"{info['score_us']}-{info['score_them']}, " if "score_us" in info else ""
+        print(f"Try {n}: {WORDS[info['outcome']]} ({score}{seconds:.0f} s)", flush=True)
     return outcomes
+
+
+def print_match(t: Try) -> None:
+    print(f"{WORDS[t.outcome].capitalize()} {t.score[0]}-{t.score[1]}", flush=True)
+
+
+def many_matches(args: argparse.Namespace, learner: Learner, folder: Path) -> Counter[str]:
+    envs = training_envs(training.game_from(args, folder), args.copies, WHOLE_MATCH)
+    try:
+        played = play_tries(
+            envs, learner.policy, args.tries, args.seed, lambda: False, report=print_match
+        )
+    finally:
+        envs.close()
+    us, them = (sum(t.score[i] for t in played) for i in (0, 1))
+    print(f"Goals: {us} for, {them} against.")
+    return Counter(t.outcome for t in played)
+
+
+def print_matches(outcomes: Counter[str]) -> None:
+    print(f"Won {outcomes['win']}, drew {outcomes['draw']}, lost {outcomes['defeat']}.")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -92,7 +131,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     learner = open_save(folder, args.save)
     print(f"{args.run}, after {learner.progress.decisions:,} decisions of training.")
-    env = single_env(training.game_from(args, folder), LESSONS[learner.lesson], show=not args.fast)
+    if args.match and args.fast:
+        print_matches(many_matches(args, learner, folder))
+        return 0
+    lesson = LESSONS[learner.lesson]
+    game = training.game_from(args, folder, lesson.varied_starts and not args.match)
+    env = single_env(game, WHOLE_MATCH if args.match else lesson.env, show=not args.fast)
     try:
         outcomes = play(env, learner, args.tries, args.seed, args.best)
     except KeyboardInterrupt:
@@ -100,6 +144,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     finally:
         env.close()
+    if args.match:
+        print_matches(outcomes)
+        return 0
     print(f"Scored in {outcomes['goal']} of {args.tries} tries.")
     return 0
 

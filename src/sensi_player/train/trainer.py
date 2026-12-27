@@ -45,6 +45,7 @@ COLUMNS = (
     "value_loss",
     "kl",
     "emulators_lost",
+    "recent_conceded_rate",  # last, so that files from before it existed still fit
 )
 
 
@@ -149,6 +150,7 @@ class Report:
         p, recent = learner.progress, self._recent
         goals = [e for e in recent if e.outcome == "goal"]
         goal_s = sum(e.decisions for e in goals) / len(goals) / DECISIONS_PER_S if goals else None
+        conceded = sum(e.outcome == "conceded" for e in recent)
         row = (
             p.decisions,
             round(p.seconds / 3600, 3),
@@ -163,6 +165,7 @@ class Report:
             round(parts.value_loss, 4),
             round(parts.kl, 4),
             self._lost,
+            round(conceded / len(recent), 3),
         )
         new = not self._path.exists()
         with self._path.open("a", newline="") as f:
@@ -171,9 +174,10 @@ class Report:
                 writer.writerow(COLUMNS)
             writer.writerow(row)
         speed = "" if goal_s is None else f", {goal_s:.0f} s each"
+        against = f", conceded in {conceded}" if conceded else ""
         self._say(
             f"{p.decisions:>10,} decisions, {p.seconds / 3600:5.1f} h: scored in "
-            f"{len(goals)} of the last {len(recent)} tries{speed}. "
+            f"{len(goals)} of the last {len(recent)} tries{speed}{against}. "
             f"{self._decisions / took:.0f} decisions/s"
         )
 
@@ -260,6 +264,8 @@ def describe(s: Snapshot) -> str:
     text = f"Snapshot {s.number} at {s.decisions:,} decisions: scored in {s.goals} of {s.tries}"
     if s.goal_seconds is not None:
         text += f", {s.goal_seconds:.0f} s each"
+    if s.conceded:
+        text += f", conceded in {s.conceded}"
     return text + (".  *** LEAP ***" if s.leap else ".")
 
 

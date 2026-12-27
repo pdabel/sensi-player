@@ -12,6 +12,11 @@ often the bot is saved as a numbered snapshot and given the same test of 40
 tries, and the snapshots that leap ahead are marked. Watch any of them play with
 scripts/watch_bot.py. For a fresh start, give another --run name.
 
+Lesson 2, against the computer, starts from many moments of real matches
+(scripts/make_states.py) and with what lesson 1 taught:
+
+    python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson1
+
 ``--toy`` trains on a crude stand-in pitch instead of the game, in a minute or
 two and without FS-UAE, to see that learning, stopping and resuming work.
 """
@@ -34,6 +39,7 @@ from sensi_player.bridge.states import state_path
 from sensi_player.env.lessons import LESSONS
 from sensi_player.train.games import Game, training_envs
 from sensi_player.train.learner import Learner, load_latest
+from sensi_player.train.state_pool import POOL, pool_states
 from sensi_player.train.trainer import TrainConfig, train
 
 RUNS = REPO_ROOT / "runs" / "train"
@@ -48,22 +54,40 @@ def add_game_options(p: argparse.ArgumentParser) -> None:
     )
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--state", default="kickoff", help="save state each try starts from")
-    p.add_argument("--run", default="lesson1", help="name of the training run")
     p.add_argument("--toy", action="store_true", help="a stand-in pitch instead of the game")
 
 
-def game_from(args: argparse.Namespace, folder: Path) -> Game | None:
+def game_from(args: argparse.Namespace, folder: Path, varied_starts: bool = False) -> Game | None:
     if args.toy:
         return None
     state = state_path(args.state)
     if not state.is_file():
         raise SystemExit(f"{state} not found. Make it once with scripts/save_state.py.")
-    return Game(args.fs_uae.expanduser(), args.config, state, folder / "logs")
+    pool: tuple[Path, ...] = ()
+    if varied_starts:
+        pool = pool_states(state_path(args.state).parent / POOL)
+        if not pool:
+            raise SystemExit("No starting positions yet. Make them with scripts/make_states.py.")
+    return Game(args.fs_uae.expanduser(), args.config, state, folder / "logs", pool)
+
+
+def learner_from(name: str) -> Learner:
+    """The newest save of a run, or a save given as a path."""
+    if name.endswith(".npz"):
+        return Learner.load(Path(name).expanduser())
+    learner = load_latest(RUNS / name)
+    if learner is None:
+        raise SystemExit(f"Nothing saved in {RUNS / name}.")
+    return learner
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     add_game_options(p)
+    p.add_argument("--run", help="name of the training run (default: lesson1 or lesson2)")
+    p.add_argument(
+        "--begin-with", metavar="RUN", help="a new run starts with what this run, or save, can do"
+    )
     p.add_argument("--lesson", choices=sorted(LESSONS), default="empty-goal")
     p.add_argument("--copies", type=int, default=4, help="games at once (4 suits Paul's Mac)")
     p.add_argument("--hours", type=float, help="stop by itself after this long")
@@ -71,6 +95,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--report-every", type=float, default=30.0, help="seconds between lines")
     p.add_argument("--seed", type=int, default=0, help="for a new run only")
     args = p.parse_args(argv)
+    args.run = args.run or LESSONS[args.lesson].run
     if args.copies < 1:
         p.error("--copies must be at least 1")
     return args
@@ -96,7 +121,10 @@ class StopSwitch:
 def open_run(folder: Path, args: argparse.Namespace) -> Learner:
     learner = load_latest(folder)
     if learner is None:
-        learner = Learner.new(args.lesson, seed=args.seed)
+        if args.begin_with:
+            learner = learner_from(args.begin_with).for_lesson(args.lesson, args.seed)
+        else:
+            learner = Learner.new(args.lesson, seed=args.seed)
         print(f"New run {args.run}, lesson {learner.lesson}.")
         return learner
     if learner.lesson != args.lesson:
@@ -126,7 +154,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     folder = RUNS / args.run
     held = lock(folder)
-    game = game_from(args, folder)
+    game = game_from(args, folder, LESSONS[args.lesson].varied_starts)
     stop = StopSwitch()
     learner = open_run(folder, args)
     os.nice(10)  # the Mac's own apps go first
@@ -140,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         max_seconds=None if args.hours is None else args.hours * 3600,
         report_every_s=args.report_every,
     )
-    envs = partial(training_envs, game, args.copies, LESSONS[learner.lesson])
+    envs = partial(training_envs, game, args.copies, LESSONS[learner.lesson].env)
     train(learner, envs, folder, config, stop, say=partial(print, flush=True))
     p = learner.progress
     print(f"Saved at {p.decisions:,} decisions, {p.goals:,} goals. Run it again to carry on.")

@@ -47,6 +47,7 @@ class TestResult:
     goals: int
     tries: int
     goal_decisions: int  # over all the tries that scored
+    conceded: int = 0
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class Snapshot:
     second_goals: int = 0  # the second test, only given when the first looks like a leap
     second_tries: int = 0
     leap: bool = False
+    conceded: int = 0  # tries the other team ended with a goal
 
     @property
     def rate(self) -> float:
@@ -92,6 +94,7 @@ def read_snapshots(folder: Path) -> list[Snapshot]:
                 second_goals=int(r["second_goals"]),
                 second_tries=int(r["second_tries"]),
                 leap=r["leap"] == "yes",
+                conceded=int(r.get("conceded") or 0),  # not in the first runs
             )
             for r in csv.DictReader(f)
         ]
@@ -124,13 +127,21 @@ def chance_of_luck(goals: int, tries: int, base_goals: int, base_tries: int) -> 
     return ways / math.comb(everything, scored)
 
 
-def run_test(
+@dataclass(frozen=True)
+class Try:
+    outcome: str
+    decisions: int
+    score: tuple[int, int]  # us, them, when it ended
+
+
+def play_tries(
     envs: gym.vector.VectorEnv[Any, Any, Any],
     policy: Policy,
     tries: int,
     seed: int,
     should_stop: Callable[[], bool],
-) -> TestResult:
+    report: Callable[[Try], None] = lambda _: None,
+) -> list[Try]:
     """Let ``policy`` play ``tries`` tries, shared out evenly over the copies in advance.
 
     Counting the first ones to finish instead would favour quick tries.
@@ -139,20 +150,34 @@ def run_test(
     left = np.array([tries // n + (i < tries % n) for i in range(n)])
     rng = np.random.default_rng(seed)
     obs, _ = envs.reset(seed=seed)
-    goals = goal_decisions = 0
+    played: list[Try] = []
     while left.any():
         if should_stop():
             raise Stopped
         obs, _, ended, cut, infos = envs.step(policy.sample(obs, rng)[0])
         for i in np.flatnonzero((ended | cut) & (left > 0)):
-            outcome = str(infos["final_info"]["outcome"][i])
+            final = infos["final_info"]
+            outcome = str(final["outcome"][i])
             if outcome == "lost":
                 continue  # the emulator's fault: play that one again
             left[i] -= 1
-            if outcome == "goal":
-                goals += 1
-                goal_decisions += int(infos["final_info"]["steps"][i])
-    return TestResult(goals, tries, goal_decisions)
+            score = int(final["score_us"][i]), int(final["score_them"][i])
+            played.append(Try(outcome, int(final["steps"][i]), score))
+            report(played[-1])
+    return played
+
+
+def run_test(
+    envs: gym.vector.VectorEnv[Any, Any, Any],
+    policy: Policy,
+    tries: int,
+    seed: int,
+    should_stop: Callable[[], bool],
+) -> TestResult:
+    played = play_tries(envs, policy, tries, seed, should_stop)
+    goals = [t for t in played if t.outcome == "goal"]
+    conceded = sum(t.outcome == "conceded" for t in played)
+    return TestResult(len(goals), tries, sum(t.decisions for t in goals), conceded)
 
 
 def take_snapshot(
@@ -189,6 +214,7 @@ def take_snapshot(
         second_goals=second.goals,
         second_tries=second.tries,
         leap=leap,
+        conceded=first.conceded,
     )
     _write_snapshots(folder, [*earlier, snapshot])
     return snapshot

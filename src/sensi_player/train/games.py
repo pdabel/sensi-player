@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import multiprocessing
 import signal
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -24,6 +24,7 @@ from sensi_player.env.toy_match import ToyMatch
 from sensi_player.game.ram_map import load_ram_map
 
 EXACT_CONFIG = "cycle_exact true gfx_framerate 1"
+FAST_SHOWN_CONFIG = "cycle_exact false gfx_framerate 1"
 _ALWAYS = {"lua_shell": "0", "console_debugger": "0"}
 HIDDEN = {**_ALWAYS, "warp_mode": "1", "window_hidden": "1"}
 SHOWN = {**_ALWAYS, "warp_mode": "0", "window_hidden": "0"}
@@ -37,6 +38,7 @@ class Game:
     config: Path
     state: Path
     log_dir: Path
+    pool: tuple[Path, ...] = ()  # moments saved in fast timing, for varied starts
 
     def hidden(self, name: str) -> LaunchConfig:
         return self._launch(name, HIDDEN, FAST_CONFIG)
@@ -76,15 +78,15 @@ def _ignore_ctrl_c() -> None:
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
 
 
-def _real_env(launch: LaunchConfig, state: Path, config: EnvConfig) -> SensiEnv:
+def _real_env(launch: LaunchConfig, states: Sequence[Path], config: EnvConfig) -> SensiEnv:
     _ignore_ctrl_c()
-    return make_env(launch, [state], None, config)
+    return make_env(launch, states, None, config)
 
 
-def _toy_env(config: EnvConfig) -> SensiEnv:
+def _toy_env(config: EnvConfig, states: Sequence[Path] = ()) -> SensiEnv:
     _ignore_ctrl_c()
     ram = load_ram_map()
-    return SensiEnv(lambda: ToyMatch(ram), [Path("toy.uss")], ram, config)
+    return SensiEnv(lambda: ToyMatch(ram), states or [Path("toy.uss")], ram, config)
 
 
 def training_envs(
@@ -95,14 +97,18 @@ def training_envs(
     if game is None:
         fns = [partial(_toy_env, config)] * copies
     else:
-        state = game.fast_state()
-        fns = [partial(_real_env, game.hidden(f"copy{i}"), state, config) for i in range(copies)]
+        states = game.pool or (game.fast_state(),)
+        fns = [partial(_real_env, game.hidden(f"copy{i}"), states, config) for i in range(copies)]
     return gym.vector.AsyncVectorEnv(fns, autoreset_mode=gym.vector.AutoresetMode.SAME_STEP)
 
 
 def single_env(game: Game | None, config: EnvConfig, show: bool) -> SensiEnv:
     if game is None:
         return _toy_env(config)
-    if show:
-        return _real_env(game.shown(), game.state, config)
-    return _real_env(game.hidden("test"), game.fast_state(), config)
+    if not show:
+        return _real_env(game.hidden("test"), game.pool or (game.fast_state(),), config)
+    if game.pool:
+        # Saved in fast timing, and changing that in the middle of a match can freeze it.
+        launch = replace(game.shown(), step_config=FAST_SHOWN_CONFIG)
+        return _real_env(launch, game.pool, config)
+    return _real_env(game.shown(), (game.state,), config)

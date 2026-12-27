@@ -9,6 +9,7 @@ well a policy does here says nothing about the real game.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -76,7 +77,13 @@ class ToyMatch:
 
     def load_state(self, path: Path) -> Sample:
         self._kick_off()
+        if path.is_file():
+            saved = json.loads(path.read_text())
+            self._row, self._ball, self._speed, self._me = saved
         return self._sample()
+
+    def save_state(self, path: Path) -> None:
+        path.write_text(json.dumps([self._row, self._ball, self._speed, self._me]))
 
     def write_words(self, words: Mapping[int, int]) -> None:
         for addr, value in words.items():

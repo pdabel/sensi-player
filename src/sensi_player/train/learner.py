@@ -51,6 +51,16 @@ class Learner:
         policy = Policy(len(FEATURE_NAMES), ACTION_COUNT, config.hidden, rng)
         return cls(lesson, config, policy, Adam(policy.params), rng)
 
+    def for_lesson(self, lesson: str, seed: int = 0) -> Learner:
+        """A learner for another lesson that starts with what this one can do.
+
+        The optimiser starts afresh: its averages describe the old lesson's rewards.
+        """
+        pupil = Learner.new(lesson, self.config, seed)
+        for param, known in zip(pupil.policy.params, self.policy.params, strict=True):
+            param[...] = known
+        return pupil
+
     def learn(self, rollout: Rollout) -> LossParts:
         parts = update(self.policy, self.adam, rollout, self.config, self.rng)
         self.progress.decisions += rollout.rewards.size

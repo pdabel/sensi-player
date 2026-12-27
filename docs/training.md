@@ -1,6 +1,8 @@
 # Training the bot
 
-Lesson 1: score in an empty goal. The other team is kept beside the pitch, and
+## Lesson 1
+
+Score in an empty goal. The other team is kept beside the pitch, and
 a try ends with a goal, when the ball goes out, or after 40 seconds of game time.
 
     pip install -e ".[rl]"
@@ -26,6 +28,23 @@ last leap (or the beginner) by more than luck explains, twice in a row.
 
 The window runs in exact A500 timing and training in fast timing, so this also
 checks that what it learned carries over.
+
+## Lesson 2: the computer
+
+A try starts at a random moment of a real match and ends with the next goal, or
+after a minute of play. First collect the moments (once, a few minutes), then
+train, starting with what lesson 1 taught:
+
+    python scripts/make_states.py --fs-uae ~/fs-uae/fs-uae --player lesson1
+    python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson1
+
+Stopping, the chart and the snapshots work the same; add `--run lesson2` to
+`watch_bot.py`. A snapshot's score is how many of the 40 tries the bot scored
+in first. The exam is 20 whole matches from kick-off:
+
+    python scripts/watch_bot.py --fs-uae ~/fs-uae/fs-uae --run lesson2 --match --fast --tries 20
+
+Leave out `--fast` to watch one in a window.
 
 ## Good to know
 
