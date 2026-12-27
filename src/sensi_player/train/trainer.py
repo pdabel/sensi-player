@@ -48,6 +48,7 @@ COLUMNS = (
     "emulators_lost",
     "recent_conceded_rate",  # from here on last, so that older files still fit
     "opponents",
+    "forward_passes",  # that reached a team-mate, per recent try
 )
 
 
@@ -61,10 +62,11 @@ class TrainConfig:
 
 @dataclass(frozen=True)
 class Episode:
-    outcome: str  # goal, conceded, out, time, half or lost
+    outcome: str  # goal, conceded, out, time, half, stuck or lost
     reward: float
     decisions: int
     opponents: int
+    forward_passes: int
 
 
 class Player:
@@ -111,7 +113,13 @@ class Player:
                     r.cut_values[t, i] = policy.values(infos["final_obs"][i][None])[0]
                 outcome, steps = str(final["outcome"][i]), int(final["steps"][i])
                 episodes.append(
-                    Episode(outcome, float(self._reward[i]), steps, int(final["opponents"][i]))
+                    Episode(
+                        outcome,
+                        float(self._reward[i]),
+                        steps,
+                        int(final["opponents"][i]),
+                        int(final["forward_passes"][i]),
+                    )
                 )
                 self._reward[i] = 0.0
         r.last_values[:] = policy.values(self._obs)
@@ -172,6 +180,7 @@ class Report:
             self._lost,
             round(conceded / len(recent), 3),
             p.opponents,
+            round(sum(e.forward_passes for e in recent) / len(recent), 2),
         )
         new = not self._path.exists()
         with self._path.open("a", newline="") as f:

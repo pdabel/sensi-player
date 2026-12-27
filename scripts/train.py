@@ -138,6 +138,12 @@ def open_run(folder: Path, args: argparse.Namespace) -> Learner:
     return learner
 
 
+def keep_awake() -> None:
+    """No idle sleep while this process lives; closing the lid still sleeps."""
+    if sys.platform == "darwin" and shutil.which("caffeinate"):
+        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+
+
 def lock(folder: Path) -> object:
     """Refuse to train one run twice at once: each would overwrite the other's saves."""
     import fcntl
@@ -159,9 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     stop = StopSwitch()
     learner = open_run(folder, args)
     os.nice(10)  # the Mac's own apps go first
-    if sys.platform == "darwin" and shutil.which("caffeinate"):
-        # No idle sleep while this process lives; closing the lid still sleeps.
-        subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+    keep_awake()
     print("Training. Ctrl-C stops and saves; the same command carries on.")
     print(f"Progress chart: {folder / 'progress.html'}", flush=True)
     config = TrainConfig(

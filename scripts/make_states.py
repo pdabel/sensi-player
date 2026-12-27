@@ -39,6 +39,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # Another seed each time, or a second run would save the same moments again.
     seed = args.seed + len(pool_states(folder))
     env = single_env(training.game_from(args, training.RUNS / "states"), WHOLE_MATCH, show=False)
+    training.keep_awake()
     try:
         good = fill_pool(env, learner.policy, folder, args.count, seed)
     finally:

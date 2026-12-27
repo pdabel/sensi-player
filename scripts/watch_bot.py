@@ -48,6 +48,7 @@ WORDS = {
     "conceded": "own goal",
     "out": "play stopped, no goal",
     "time": "ran out of time",
+    "stuck": "play never resumed",
     "half": "end of the half",
     "lost": "the emulator stopped",
     "win": "won",
@@ -139,6 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     learner = open_save(folder, args.save)
     print(f"{args.run}, after {learner.progress.decisions:,} decisions of training.")
+    training.keep_awake()
     lesson = LESSONS[learner.lesson]
     config = WHOLE_MATCH if args.match else lesson.env
     if args.opponents is not None:

@@ -27,6 +27,7 @@ from sensi_player.bridge.watch import WatchEntry
 from sensi_player.env.actions import ACTION_COUNT, action_to_stick
 from sensi_player.env.clearing import Clearing
 from sensi_player.env.observation import LIMIT, OBSERVATION_SIZE, FloatArray, observe
+from sensi_player.env.passes import PassCounter
 from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
 from sensi_player.game.ram_map import RamMap, load_ram_map
@@ -95,6 +96,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._opponents = PLAYERS_PER_TEAM  # in this try
         self._stepper: Stepper | None = None
         self._rewards = RewardTracker(self._config.weights)
+        self._passes = PassCounter()
         self._view: MatchView | None = None
         self._steps = 0
         self._stopping = 0  # decisions in a row that read phase 101
@@ -120,6 +122,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         sample = self._start_match(state, idle)
         self._view = self._look(sample)
         self._rewards = RewardTracker(self._config.weights)
+        self._passes = PassCounter()
+        self._passes.see(self._view)
         self._steps = 0
         self._stopping = 0
         self._stopped_at = None
@@ -139,8 +143,9 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                 # Every time, because they run back as soon as they are let go.
                 self._stepper.write_words(self._clearing.words(self._values, self._opponents))
             sample = self._stepper.step(stick, self._config.frames_per_step)
+            stuck = False
             if self._config.skip_stoppages:
-                sample = self._skip_stoppage(self._stepper, sample)
+                sample, stuck = self._skip_stoppage(self._stepper, sample)
         except StepperError as exc:
             # One dead emulator must not end days of training: cut the episode
             # short, and the next reset starts another.
@@ -155,11 +160,13 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                     "outcome": "lost",
                     "steps": self._steps,
                     "opponents": self._opponents,
+                    "forward_passes": self._passes.forward,
                 },
             )
         now = self._look(sample)
         parts = self._rewards.score(before, now)
         self._view = now
+        self._passes.see(now)
         self._steps += 1
         goal = "goal" in parts or "conceded" in parts
         # The score changes on the very frame play stops, so a goal is never missed.
@@ -167,7 +174,9 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         whole = self._config.whole_match
         half_over = self._match_over(now) if whole else self._half_over(before, now)
         terminated = (goal and self._config.end_on_goal) or out or half_over
-        truncated = not terminated and self._steps >= self._config.max_steps
+        # Every further decision would wait as long again, and hold up the other copies.
+        stuck = stuck and not whole
+        truncated = not terminated and (stuck or self._steps >= self._config.max_steps)
         info = {
             "score": (now.score_us, now.score_them),
             "minute": now.minute,
@@ -176,7 +185,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         if terminated or truncated:
             info["steps"] = self._steps
             info["opponents"] = self._opponents
-            info["outcome"] = _outcome(parts, half_over, truncated)
+            info["forward_passes"] = self._passes.forward
+            info["outcome"] = "stuck" if stuck else _outcome(parts, half_over, truncated)
             if whole:
                 info["outcome"] = _result(now) if half_over else "time"
             info["score_us"], info["score_them"] = now.score_us, now.score_them
@@ -232,14 +242,14 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                 self._view, frame=sample.frame, phase=sample.values["match.phase"], restart=None
             )
 
-    def _skip_stoppage(self, stepper: Stepper, sample: Sample) -> Sample:
+    def _skip_stoppage(self, stepper: Stepper, sample: Sample) -> tuple[Sample, bool]:
+        """The match once the men are ready, and whether they never got there."""
         start = sample
-        while (
-            sample.values["match.phase"] not in (PLAY_PHASE, READY_PHASE, STOPPING_PHASE)
-            and sample.frame - start.frame < LONGEST_SKIP
-        ):
+        while sample.values["match.phase"] not in (PLAY_PHASE, READY_PHASE, STOPPING_PHASE):
+            if sample.frame - start.frame >= LONGEST_SKIP:
+                return sample, True
             sample = stepper.step(NEUTRAL, SKIP_FRAMES)
-        return sample
+        return sample, False
 
     def _match_over(self, now: MatchView) -> bool:
         if now.minute < HALF_ENDS[-1] or now.in_play:

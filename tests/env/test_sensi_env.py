@@ -202,6 +202,14 @@ def test_a_stoppage_is_skipped_but_not_the_restart(match_row: Rows) -> None:
     assert all(stick == NEUTRAL for stick, _ in stepper.sticks[2:])
 
 
+def test_a_try_ends_when_play_never_resumes(match_row: Rows) -> None:
+    stepper = FakeStepper(match_row("open_play_second_half"), [{"match.phase": 13}])
+    env = make(stepper, EnvConfig(jitter_frames=0, skip_stoppages=True))
+    env.reset(seed=0)
+    *_, ended, cut, info = env.step(np.int64(0))
+    assert not ended and cut and info["outcome"] == "stuck"
+
+
 def test_a_whole_match_goes_on_through_half_time(match_row: Rows) -> None:
     row = match_row("open_play_second_half", **{"match.clock_tens": 4, "match.clock_units": 5})
     nobody = {"team_a.human_flag": 0, "match.phase": 101}
