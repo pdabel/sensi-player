@@ -316,5 +316,14 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   as play stopped, and by the free kick #3's card value had gone from 0 to -1
   without a yellow first, as the rule predicts. The squad list copy reads 3
   for him and 2 for #11, who was sent off for a second yellow at 20' in the
-  same match. Read from the dumps; Paul caught a red on
-  screen about then, but too late to see that there was no yellow first.
+  same match. Paul saw it on screen. The
+  players he saw around the keeper afterwards were ours: at the foul the
+  nearest was #3 himself at 109, then #4 and #7 at 131, and by the free kick
+  the game had brought seven back to within 61 units of the goal centre.
+  - A second one at 45': #7 fouled their #8 at (232, 242), 206 units out, his
+    nearest team-mate at 250. Two of the players moved by `--stage` were still
+    at y 499, where they were put, so written positions stick and the players
+    run back from there.
+  - At 42' our #7 was 185 units from the goal centre and the fouled man 187:
+    a yellow, not a red, as the rule says. (Distances taken a frame or more
+    after the foul.)
