@@ -67,6 +67,7 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     5: RestartCode(RestartKind.CORNER, "from the right flag", "right"),
     # Free kicks near the goal attacked get their own codes; which spot gets which is open.
     7: RestartCode(RestartKind.FREE_KICK, "foul near the goal attacked, twice with a yellow card"),
+    8: RestartCode(RestartKind.FREE_KICK, "foul 150 to 200 units from the goal attacked"),
     10: RestartCode(
         RestartKind.FREE_KICK, "foul about 190 units from the goal attacked, seen once"
     ),

@@ -270,7 +270,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   stoppages. It also took the long carded stoppage at 90' for full time.
   New free kick codes: 10 (272, 504) and 12 (128, 596), both towards the
   bottom goal. Together with 7 and 11 they may run from the attackers' left
-  to their right; 8 and 9 have not been seen.
+  to their right. 8 came twice later in the run, one of them with a yellow
+  card (the bot's #3); 9 has not been seen.
 - Cards against who had the ball, 27 Dec 2026, from the stop dumps of both
   bot runs (32 fouls, 8 cards, second run not finished). In carded and
   uncarded fouls alike an opponent was usually within about 25 units of the
