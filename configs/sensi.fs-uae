@@ -19,7 +19,11 @@ floppy_drive_1 = roms/sensible-soccer-international-disk2.adf
 floppy_drive_speed = 800
 
 # Player 1 joystick in port 1 (the game reads JOY1DAT for port 2 / player 1).
-joystick_port_1 = keyboard
+# auto = the first joystick plugged in, or the keyboard (cursor keys, right Ctrl
+# or right Alt to fire) when there is none. F12 > port 1 changes it while playing.
+joystick_port_1 = auto
+# Mappings for sticks FS-UAE does not know. Replaces ~/FS-UAE/Controllers.
+controllers_dir = configs/controllers
 
 # Lua patch (emulator/README.md): telnet shell on 127.0.0.1:6800
 lua_shell = 1
