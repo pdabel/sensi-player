@@ -22,6 +22,7 @@ mem = {}
 writes = {}
 uae = {
   peek_u16 = function(a) assert(a % 2 == 0, "odd peek"); return mem[a] or 0 end,
+  write_u16 = function(a, v) mem[a] = v end,
   write_config = function(s) writes[#writes + 1] = s; return "" end,
   read_u16 = function(a) return hw[a] or 0 end,
   read_u8 = function(a) return hw[a] or 255 end,
@@ -363,3 +364,21 @@ def test_state_paths_with_spaces_or_no_uss_are_refused(tmp_path: Path) -> None:
     assert all(line.startswith("false") for line in lines[:3])
     assert "no save state" in lines[2]
     assert lines[3] == "0"
+
+
+def test_poke_writes_ram_words_only(tmp_path: Path) -> None:
+    out = run_lua(
+        """
+        print(sensi.poke(0xC00010, 500, 0x200, 65535), mem[0xC00010], mem[0x200])
+        print(pcall(sensi.poke, 0xC00020, 1, 0xDFF000, 1))
+        print(mem[0xC00020], pcall(sensi.poke, 0x201, 1))
+        print(pcall(sensi.poke, 0x200))
+        print(pcall(sensi.poke, 0x200, 65536))
+        """,
+        tmp_path,
+    )
+    lines = out.splitlines()
+    assert lines[0] == "2\t500\t65535"
+    assert lines[1].startswith("false")
+    assert lines[2].startswith("nil\tfalse")  # nothing written when one address is bad
+    assert lines[3].startswith("false") and lines[4].startswith("false")

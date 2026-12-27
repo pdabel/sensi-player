@@ -67,6 +67,8 @@ The Lua diff is not vendored here yet; check its licence before adding it.
 - `sensi_bridge.lua` saves and restores FS-UAE save states through
   `uae.write_config("statefile <path>")` and the quick save event
   (decision 0006).
+- `sensi_bridge.lua` can write words to RAM (`sensi.poke`), for staging a
+  situation to test (decision 0007).
 - `default.lua`: startup script. With `SENSI_RECORD` or `SENSI_REPLAY` set it
   records or replays input from the first frame. Loads `sensi_bridge.lua`, reads the watch
   file (`SENSI_WATCH`, default `runs/ram_watch.txt`) and prints values such as

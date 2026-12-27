@@ -8,7 +8,7 @@
 - `find_clock.py`: find the match clock hands-off. Dumps RAM every 2 s through a whole match, then ranks every value that only moved one way by how close it runs to a 0..90 minute clock. See below.
 - `ball_chaser.py`: the milestone 2 bot. Runs at the ball, dribbles at goal and shoots, through `game/state.py` and `bots/ball_chaser.py`.
 - `restart_log.py`: attach to a match you play yourself and print one line per throw-in, corner, goal kick, free kick or keeper's ball as the game sets it up: kind, code, team, taker and ball position. For checking `game/restarts.py` against the screen; also writes `runs/restarts.csv`. `--phases` prints every phase change; `--dump` saves RAM at each stoppage to search for yellow and red cards.
-- `fouling_bot.py`: a bot that slides into everyone, to find red cards in RAM (yellow is found: `playerNN.cards`). Plays `--matches` matches from `states/kickoff.uss` and records each foul in `runs/fouls/<session>/`: a line in `fouls.csv` with any card, RAM dumps before and after, and a save state to watch the foul again.
+- `fouling_bot.py`: a bot that slides into everyone, to find red cards in RAM (yellow is found: `playerNN.cards`). Plays `--matches` matches from `states/kickoff.uss` and records each foul in `runs/fouls/<session>/`: a line in `fouls.csv` with any card, RAM dumps before and after, and a save state to watch the foul again. `--stage` moves our defenders upfield when an attacker breaks, to force a straight red (decision 0007).
 - `make_states.py` (milestone 3): build the pool of save states used by `SensiEnv.reset()`.
 
 ## Finding an address with ram_search.py

@@ -221,3 +221,53 @@ def test_full_time_needs_play_to_stay_stopped_after_ninety() -> None:
 def test_needs_the_save_state(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match="save_state"):
         fb.main(["--state", str(tmp_path / "none.uss")])
+
+
+class PokeRecorder:
+    def __init__(self) -> None:
+        self.words: list[dict[int, int]] = []
+
+    def write_words(self, words: dict[int, int]) -> None:
+        self.words.append(words)
+
+
+def breakaway(frame: int, man_y: int = 250) -> Sample:
+    """Our keeper is at the top goal; their #2 has the ball ``man_y`` down the pitch."""
+    s = sample(frame, 100)
+    s.values.update({f"player{k:02d}.y": 200 for k in range(1, 11)})
+    s.values.update(
+        {
+            "goal_top.y": 49,
+            "goal_bottom.y": 698,
+            "player00.y": 60,
+            "team_a.ctrl_y": man_y + 40,
+            "team_b.controlled_player_ptr": BASE + 12 * 98,
+            "team_b.ctrl_x": 300,
+            "team_b.ctrl_y": man_y,
+            "ball.y": man_y - 6,
+            "player02.cards": -1,
+            "player03.y": 600,
+        }
+    )
+    return s
+
+
+def test_stages_a_counter_attack_by_moving_the_covering_players() -> None:
+    client, lines = PokeRecorder(), []
+    stage = fb.CounterAttack(client, RAM, lines.append)
+
+    def step(s: Sample) -> None:
+        stage(fb.build_state(s.frame, s.values, "a", BASE, 98), s.values)
+
+    step(breakaway(1, man_y=120))  # too near the area
+    step(breakaway(2, man_y=450))  # too far out
+    assert client.words == []
+    step(breakaway(3))
+    # Not the keeper, the bot's own man (4), the one sent off (2) or the one upfield (3).
+    moved = [RAM.get(f"player{k:02d}.y").addr for k in (1, 5, 6, 7, 8, 9, 10)]
+    assert client.words == [dict.fromkeys(moved, 499)]
+    step(breakaway(400))
+    assert len(client.words) == 1
+    step(breakaway(503))
+    assert len(client.words) == 2
+    assert lines[0] == "Counter-attack 1: moved 7 of our players upfield"

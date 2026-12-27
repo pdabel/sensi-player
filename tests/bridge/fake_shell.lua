@@ -6,6 +6,7 @@ mem = {}
 writes = {}
 uae = {
   peek_u16 = function(a) return mem[a] or 0 end,
+  write_u16 = function(a, v) mem[a] = v end,
   write_config = function(s) writes[#writes + 1] = s; return "" end,
 }
 function tick(n) for _ = 1, n do if on_uae_vsync then on_uae_vsync() end end end

@@ -21,6 +21,10 @@ Every foul gets a number and, in runs/fouls/<session>/:
 
 About 2 MB per foul plus the save state. They hold the game's code, so they
 stay in runs/.
+
+``--stage`` sets up counter-attacks for a straight red (decision 0007): when an
+attacker has the ball in our half, it moves our other defenders upfield in RAM,
+so the bot is the last man. Those matches are for testing the referee only.
 """
 
 from __future__ import annotations
@@ -59,7 +63,7 @@ from sensi_player.game.restarts import (
     restart_kind,
     restart_side,
 )
-from sensi_player.game.state import PLAYERS_PER_TEAM, build_state
+from sensi_player.game.state import PLAYERS_PER_TEAM, SENT_OFF, GameState, build_state
 
 # Unknown codes count too: a sending-off may turn out to have its own.
 FOUL_KINDS = (RestartKind.FREE_KICK, RestartKind.PENALTY, RestartKind.UNKNOWN)
@@ -82,6 +86,10 @@ COLUMNS = [
 
 class FoulClient(rl.Dumper, Protocol):
     def save_state(self, path: Path) -> None: ...
+
+
+class PokeClient(Protocol):
+    def write_words(self, words: Mapping[int, int]) -> None: ...
 
 
 class PlayClient(Protocol):
@@ -107,6 +115,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         choices=("last-man", "anywhere"),
         default="last-man",
         help="last-man: near our goal foul only as the last defender, for a red card",
+    )
+    p.add_argument(
+        "--stage",
+        action="store_true",
+        help="move our defenders upfield when an attacker breaks, to force a straight red",
     )
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
@@ -277,6 +290,55 @@ def card_text(card: str) -> str:
     return f"  {'YELLOW' if yellow else 'RED'}: {card}"
 
 
+class CounterAttack:
+    """Leaves the bot as last man by moving our other outfield players upfield in RAM.
+
+    Paul sees straight reds after a counter-attack with the defenders still up
+    the pitch. The bot rarely gets caught like that by itself.
+    """
+
+    MIN_DEPTH = 150.0  # pitch units from our goal line; nearer, he reaches the area too soon
+    MAX_DEPTH = 300.0
+    CATCH_RANGE = 80.0  # our man has to be close enough to foul him
+    UPFIELD = 450.0  # where our players go, from our goal line: the other half
+    REPEAT_FRAMES = 500
+
+    def __init__(
+        self, client: PokeClient, ram_map: RamMap, report: Callable[[str], None] = print
+    ) -> None:
+        self.client = client
+        self.ram_map = ram_map
+        self.report = report
+        self.count = 0
+        self._last_frame: int | None = None
+
+    def __call__(self, state: GameState, values: Mapping[str, int]) -> None:
+        man, me, goal = state.their_man, state.me, state.own_goal
+        if not state.in_play or man is None or me is None or state.my_record is None:
+            return
+        if self._last_frame is not None and state.frame - self._last_frame < self.REPEAT_FRAMES:
+            return
+        close = me.distance(man) <= self.CATCH_RANGE
+        has_ball = man.distance(state.ball) <= FoulerConfig.foul_radius
+        depth = abs(man.y - goal.y)
+        if not (close and has_ball and self.MIN_DEPTH <= depth <= self.MAX_DEPTH):
+            return
+        y = goal.y + (self.UPFIELD if man.y > goal.y else -self.UPFIELD)
+        keeper = state.my_record - state.my_record % PLAYERS_PER_TEAM
+        words = {}
+        for k in range(keeper + 1, keeper + PLAYERS_PER_TEAM):
+            name = f"player{k:02d}"
+            covers = abs(values[f"{name}.y"] - goal.y) < self.UPFIELD
+            if k != state.my_record and covers and values[f"{name}.cards"] != SENT_OFF:
+                words[self.ram_map.get(f"{name}.y").addr] = round(y)
+        self._last_frame = state.frame
+        if not words:
+            return
+        self.client.write_words(words)
+        self.count += 1
+        self.report(f"Counter-attack {self.count}: moved {len(words)} of our players upfield")
+
+
 class FullTime:
     """True once the match is over; the same two signs demo.py stops on."""
 
@@ -305,6 +367,7 @@ def play_match(
     is_alive: Callable[[], bool] = lambda: True,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
+    stage: Callable[[GameState, Mapping[str, int]], None] | None = None,
 ) -> bool:
     """Foul until full time; False if the emulator went away first."""
     if ram_map.player_base is None:
@@ -329,6 +392,8 @@ def play_match(
         state = build_state(
             sample.frame, sample.values, side, ram_map.player_base, ram_map.player_record_size
         )
+        if stage is not None:
+            stage(state, sample.values)
         stick = bot.decide(state)
         if stick != last_stick:
             client.set_joystick(stick)
@@ -360,6 +425,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         client.load_bridge(bc.BRIDGE_LUA)
         client.load_watch(watch, entries)
         recorder = FoulRecorder(client, folder, ram_map.regions, other_half)
+        stage = CounterAttack(client, ram_map) if args.stage else None
         print(f"Recording fouls to {folder}. Hands off the joystick; Ctrl-C stops.")
         try:
             for n in range(1, args.matches + 1):
@@ -374,7 +440,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     FoulerConfig(slide_range=args.slide_range, last_man=args.style == "last-man")
                 )
                 print(f"Match {n} of {args.matches} has kicked off.")
-                finished = play_match(client, bot, recorder, ram_map, alive)
+                finished = play_match(client, bot, recorder, ram_map, alive, stage=stage)
                 print(f"Match {n}: {bot.slides} slides, {recorder.count - before} fouls.")
                 if not finished:
                     break
