@@ -10,6 +10,7 @@ Gymnasium's vector wrappers build a spare environment just to read its spaces.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -29,6 +30,8 @@ from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
 from sensi_player.game.ram_map import RamMap, load_ram_map
 from sensi_player.game.restarts import STOPPING_PHASE
+
+log = logging.getLogger(__name__)
 
 MARKER_FIELD = "score.team_a"  # only a goal writes it, so a restore is easy to see
 HALF_ENDS = (45, 90)  # game minutes
@@ -137,7 +140,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                         raise StepperError(f"the game is frozen after restoring {state}")
                 sample = self._stepper.load_state(state)
                 return self._stepper.step(NEUTRAL, idle) if idle else sample
-            except StepperError:
+            except StepperError as exc:
+                log.warning("match start %d of %d failed: %s", attempt, START_ATTEMPTS, exc)
                 self.close()
                 if attempt == START_ATTEMPTS:
                     raise

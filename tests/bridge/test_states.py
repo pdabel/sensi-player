@@ -55,3 +55,12 @@ def test_times_out_when_nothing_is_written(tmp_path: Path) -> None:
 def test_notices_the_emulator_exiting(tmp_path: Path) -> None:
     with pytest.raises(RuntimeError, match="exited"):
         wait_for_file(tmp_path / "k.uss", is_alive=lambda: False)
+
+
+def test_a_link_is_not_followed(tmp_path: Path) -> None:
+    """A fast copy is saved beside the state, so the target's folder must stay out of it."""
+    (tmp_path / "real").mkdir()
+    (tmp_path / "real" / "k.uss").write_text("")
+    link = tmp_path / "k.uss"
+    link.symlink_to(tmp_path / "real" / "k.uss")
+    assert state_path(link) == link

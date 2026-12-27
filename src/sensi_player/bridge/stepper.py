@@ -113,7 +113,7 @@ class PipeStepper:
 
     def load_state(self, path: Path) -> Sample:
         """Restore a save state; returns the first frame of the restored game."""
-        path = path.resolve()
+        path = path.absolute()
         if not path.is_file():
             raise FileNotFoundError(path)
         return self._order(load_order(path, self._marker_addr))
@@ -134,7 +134,7 @@ class PipeStepper:
 
     def save_state(self, path: Path) -> None:
         """Ask for a save state, written while the next frames run (see ``states``)."""
-        self._ask(f"W {path.resolve()}")
+        self._ask(f"W {path.absolute()}")
 
     def close(self) -> None:
         """Stop the emulator and remove the pipes. Safe to call twice."""

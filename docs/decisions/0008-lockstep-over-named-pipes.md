@@ -45,4 +45,9 @@ has Lua's `io` library (`LUA_UNSAFE`), which can open a named pipe like a file.
   policy in exact timing now and then.
 - Checked on Linux with stock FS-UAE 3.1.66 (small fixes to its Lua build) and
   no game: steps are frame-exact, the machine holds between them, a restore
-  takes about 20 ms. The real game has to be tried on Paul's Mac.
+  takes about 20 ms. On Paul's Mac
+  (i7-8569U, 4 cores, other apps open) with the real game, 27 Dec 2026, in
+  decisions (4 frames) a second over 20 s with 1, 2, 4 and 6 emulators:
+  exact 52, 92, 143, 152; fast 192, 278, 321, 333. Fast with 4 held 327 over
+  3 minutes, with the processor throttled to about 70%. That is 1.8 days for
+  50 million decisions, before the learner's own work. Use 4.
