@@ -49,6 +49,7 @@ COLUMNS = (
     "recent_conceded_rate",  # from here on last, so that older files still fit
     "opponents",
     "forward_passes",  # that reached a team-mate, per recent try
+    "goal_rate_at_opponents",  # of the recent tries against the current number
 )
 
 
@@ -164,6 +165,8 @@ class Report:
         goals = [e for e in recent if e.outcome == "goal"]
         goal_s = sum(e.decisions for e in goals) / len(goals) / DECISIONS_PER_S if goals else None
         conceded = sum(e.outcome == "conceded" for e in recent)
+        hardest = [e for e in recent if e.opponents == p.opponents]
+        scored_now = sum(e.outcome == "goal" for e in hardest)
         row = (
             p.decisions,
             round(p.seconds / 3600, 3),
@@ -181,6 +184,7 @@ class Report:
             round(conceded / len(recent), 3),
             p.opponents,
             round(sum(e.forward_passes for e in recent) / len(recent), 2),
+            round(scored_now / len(hardest), 3) if hardest else "",
         )
         new = not self._path.exists()
         with self._path.open("a", newline="") as f:
@@ -189,10 +193,11 @@ class Report:
                 writer.writerow(COLUMNS)
             writer.writerow(row)
         speed = "" if goal_s is None else f", {goal_s:.0f} s each"
+        now = f" ({scored_now} of {len(hardest)} against {p.opponents})" if p.opponents else ""
         against = f", conceded in {conceded}" if conceded else ""
         self._say(
             f"{p.decisions:>10,} decisions, {p.seconds / 3600:5.1f} h: scored in "
-            f"{len(goals)} of the last {len(recent)} tries{speed}{against}. "
+            f"{len(goals)} of the last {len(recent)} tries{now}{speed}{against}. "
             f"{self._decisions / took:.0f} decisions/s"
         )
 

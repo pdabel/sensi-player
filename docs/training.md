@@ -58,5 +58,7 @@ Leave out `--fast` to watch one in a window.
   `--hours 8` makes it stop by itself.
 - Training runs at low priority and keeps the Mac from idle sleep.
 - `--run other-name` starts afresh and keeps the old run.
+- "Scored in 71 of the last 200 tries (12 of 98 against 1)" in lesson 2: the numbers in
+  brackets are the tries against the most men so far. They decide when the next one comes on.
 - `progress.csv` has the numbers during training, between snapshots.
 - `--toy` runs all of this on a crude stand-in pitch, without FS-UAE.
