@@ -30,6 +30,7 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
     "types-PyYAML",
+    "gymnasium>=1.4",  # env/ is type-checked and tested without the rest of rl
 ]
 
 [tool.setuptools.packages.find]

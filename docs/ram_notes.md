@@ -327,3 +327,23 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - At 42' our #7 was 185 units from the goal centre and the fouled man 187:
     a yellow, not a red, as the rule says. (Distances taken a frame or more
     after the foul.)
+- All 507 slow-RAM dumps of Paul's matches (`runs/clock`, `runs/fouls`,
+  `runs/restarts`), read together on 27 Dec 2026 for the training environment.
+  From dumps only, not checked on screen:
+  - **Ends:** block A's keeper is nearer the top goal than block B's in 499
+    dumps, so A attacks the bottom goal in both halves. The other 8 are from
+    phase 101; the five looked at are half time, both keepers near halfway.
+  - **Clubs:** the first entry of a block's player array (`+$0C`) is its
+    keeper's record, always 0 or 11. The human's club had records 0..10 in all
+    507, whether it was block A or B.
+  - **Scores stay with the club.** `$C0EFCC` is the club with records 0..10 and
+    `$C0EFCE` the other, also after half time. The kick-off after `$C0EFCE`
+    rose was taken by the club with records 0..10 in 11 of 11 cases, 7 times as
+    block B and 4 as block A. `GameState` and `demo.py` used to pick the score
+    by block, which swapped the two scores in one half of every match.
+  - **Ball height** is at `+$20` of the ball record (16.16 with `+$22`): below
+    1 on the ground, 5 to 6 in the keeper's hands, up to 34 in the air. The
+    shadow record is about (+1, -9) from the ball whatever the height.
+- A save state brings back UAE's CPU timing options (`restore_cpu_extra` in
+  `src/newcpu.cpp`), so one saved with cycle-exact timing turns it on again.
+  `step_bridge.lua` sets its options after every restore.

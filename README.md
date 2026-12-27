@@ -14,8 +14,9 @@ the decision records in [docs/decisions/](docs/decisions/), and the working rule
 - Milestone 2 (done): ball, player, goal and score addresses found
   ([docs/ram_notes.md](docs/ram_notes.md)); match start replayed from recorded
   input; a hand-coded ball chaser that scores against an idle opponent.
-- Milestone 3 (next): Gymnasium environment, starting with automatic match
-  restarts and the match clock.
+- Milestone 3 (in progress): Gymnasium environment (`env/sensi_env.py`) that
+  steps the emulator over named pipes; `scripts/speed_test.py` measures how fast
+  it runs.
 
 To show it off in one command, see [docs/demo.md](docs/demo.md):
 `python scripts/demo.py --fs-uae /path/to/patched/fs-uae`.

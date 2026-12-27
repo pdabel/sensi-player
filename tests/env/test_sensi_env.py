@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import numpy as np
+import pytest
+from gymnasium.utils.env_checker import check_env
+
+from sensi_player.bridge.client import Sample
+from sensi_player.bridge.joystick import NEUTRAL, Joystick
+from sensi_player.env.actions import action_index
+from sensi_player.env.sensi_env import EnvConfig, SensiEnv
+from sensi_player.game.ram_map import load_ram_map
+
+Rows = Callable[..., dict[str, int]]
+STATE = Path("states/kickoff.uss")
+
+
+class FakeStepper:
+    """A match where nothing happens except what ``script`` changes at each step."""
+
+    def __init__(self, row: dict[str, int], script: list[dict[str, int]] | None = None) -> None:
+        self.start = row
+        self.script = script or []
+        self.row = dict(row)
+        self.frame = 0
+        self.steps = 0
+        self.sticks: list[tuple[Joystick, int]] = []
+        self.loads: list[Path] = []
+        self.closed = False
+
+    def step(self, stick: Joystick, frames: int) -> Sample:
+        self.sticks.append((stick, frames))
+        self.frame += frames
+        if self.steps < len(self.script):
+            self.row.update(self.script[self.steps])
+        self.steps += 1
+        # The ball follows the stick, so different actions look different.
+        self.row["ball.x"] += int(stick.right) - int(stick.left)
+        return Sample(self.frame, dict(self.row))
+
+    def load_state(self, path: Path) -> Sample:
+        self.loads.append(path)
+        self.row, self.steps = dict(self.start), 0
+        self.frame += 2
+        return Sample(self.frame, dict(self.row))
+
+    def close(self) -> None:
+        self.closed = True
+
+
+def make(stepper: FakeStepper, config: EnvConfig | None = None) -> SensiEnv:
+    return SensiEnv(lambda: stepper, [STATE], load_ram_map(), config or EnvConfig(jitter_frames=0))
+
+
+def test_passes_gymnasiums_checker(match_row: Rows) -> None:
+    stepper = FakeStepper(match_row("open_play_second_half"))
+    check_env(make(stepper, EnvConfig(jitter_frames=5)), skip_render_check=True)
+
+
+def test_emulator_starts_at_the_first_reset_only(match_row: Rows) -> None:
+    starts: list[int] = []
+    stepper = FakeStepper(match_row())
+
+    def start() -> FakeStepper:
+        starts.append(1)
+        return stepper
+
+    env = SensiEnv(start, [STATE], load_ram_map())
+    assert starts == []
+    env.reset(seed=1)
+    env.reset()
+    assert starts == [1] and stepper.loads == [STATE, STATE]
+    env.close()
+    assert stepper.closed
+
+
+def test_step_holds_the_stick_for_four_frames(match_row: Rows) -> None:
+    stepper = FakeStepper(match_row("open_play_second_half"))
+    env = make(stepper)
+    env.reset(seed=0)
+    env.step(np.int64(action_index(0, 1, fire=True)))
+    assert stepper.sticks == [(Joystick(down=True, fire=True), 4)]
+
+
+def test_jitter_waits_with_the_stick_let_go(match_row: Rows) -> None:
+    stepper = FakeStepper(match_row())
+    _, info = make(stepper, EnvConfig(jitter_frames=50)).reset(seed=3)
+    assert stepper.sticks == [(NEUTRAL, info["idle_frames"])]
+
+
+def test_goal_ends_the_episode(match_row: Rows) -> None:
+    row = match_row("open_play_second_half")
+    stepper = FakeStepper(row, [{}, {"score.team_a": row["score.team_a"] + 1}])
+    env = make(stepper)
+    env.reset(seed=0)
+    assert env.step(np.int64(0))[2] is False
+    _, reward, terminated, _, info = env.step(np.int64(0))
+    assert terminated and reward == pytest.approx(10) and info["rewards"] == {"goal": 10}
+
+
+def test_half_time_ends_the_episode_but_a_stoppage_does_not(match_row: Rows) -> None:
+    half = {"match.clock_tens": 4, "match.clock_units": 5, "match.phase": 101}
+    env = make(FakeStepper(match_row("open_play_second_half"), [half]))
+    env.reset(seed=0)
+    assert [env.step(np.int64(0))[2] for _ in range(3)] == [False, False, True]
+    early = {"match.phase": 101, "match.clock_tens": 3}
+    env = make(FakeStepper(match_row("open_play_second_half"), [early]))
+    env.reset(seed=0)
+    assert not any(env.step(np.int64(0))[2] for _ in range(5))
+
+
+def test_step_limit_truncates(match_row: Rows) -> None:
+    env = make(FakeStepper(match_row()), EnvConfig(max_steps=2, jitter_frames=0))
+    env.reset(seed=0)
+    assert env.step(np.int64(0))[3] is False
+    assert env.step(np.int64(0))[2:4] == (False, True)
+
+
+def test_step_before_reset(match_row: Rows) -> None:
+    with pytest.raises(RuntimeError, match="reset"):
+        make(FakeStepper(match_row())).step(np.int64(0))

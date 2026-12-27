@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from sensi_player.game.restarts import RestartKind
-from sensi_player.game.state import GameState, Point, build_state, game_minute
+from sensi_player.game.state import GameState, Point, build_state, game_minute, our_score
 
 BASE = 0xC1BEE2
 SIZE = 98
@@ -110,3 +110,9 @@ def test_opponents_are_the_other_half_of_the_table_without_the_keeper() -> None:
     sent_off = {**v, "player12.cards": -1}
     assert build_state(7, sent_off, "a", BASE, SIZE).opponents == ()
     assert build_state(7, v, "b", BASE, SIZE).opponents == (Point(1, 2),)
+
+
+def test_score_belongs_to_the_club_not_the_block() -> None:
+    swapped = {"team_a.first_player_ptr": BASE + 11 * SIZE, "team_b.first_player_ptr": BASE}
+    assert our_score(values(**swapped), "b") == (1, 2)
+    assert our_score(values(**swapped), "a") == (2, 1)
