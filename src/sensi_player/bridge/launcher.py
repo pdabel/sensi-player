@@ -34,6 +34,9 @@ class LaunchConfig:
     print_every: int = 50
     record_inputs: Path | None = None
     replay_inputs: Path | None = None
+    step_dir: Path | None = None  # pipes for step_bridge.lua; None unless stepping
+    step_config: str = ""  # UAE options step_bridge.lua keeps set, "name value ..."
+    log_file: Path | None = None  # stdout and stderr go here; None = ours
     extra_options: Mapping[str, str] = field(default_factory=dict)
 
 
@@ -61,12 +64,25 @@ def build_env(cfg: LaunchConfig, base: Mapping[str, str] | None = None) -> dict[
         env["SENSI_RECORD"] = str(cfg.record_inputs.resolve())
     if cfg.replay_inputs is not None:
         env["SENSI_REPLAY"] = str(cfg.replay_inputs.resolve())
+    if cfg.step_dir is not None:
+        env["SENSI_STEP_DIR"] = str(cfg.step_dir.resolve())
+        env["SENSI_STEP_CONFIG"] = cfg.step_config
     return env
 
 
 def launch(cfg: LaunchConfig) -> subprocess.Popen[bytes]:
-    """Start FS-UAE; its stdout (default.lua prints) goes to ours."""
-    return subprocess.Popen(build_command(cfg), cwd=cfg.workdir, env=build_env(cfg))
+    """Start FS-UAE; its output (default.lua prints) goes to ours or to ``log_file``."""
+    if cfg.log_file is None:
+        return subprocess.Popen(build_command(cfg), cwd=cfg.workdir, env=build_env(cfg))
+    cfg.log_file.parent.mkdir(parents=True, exist_ok=True)
+    with cfg.log_file.open("wb") as log:
+        return subprocess.Popen(
+            build_command(cfg),
+            cwd=cfg.workdir,
+            env=build_env(cfg),
+            stdout=log,
+            stderr=subprocess.STDOUT,
+        )
 
 
 def wait_for_port(

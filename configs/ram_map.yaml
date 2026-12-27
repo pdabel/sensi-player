@@ -42,6 +42,8 @@ input:
 
 score:
   # Conflict: ARCHITECTURE.md says score counters, BALL_PHYSICS.md says goal animation counter.
+  # These follow the clubs, not the team blocks: team_a is the club in the
+  # first half of the player table, in both halves (docs/ram_notes.md, 27 Dec 2026).
   team_a: {addr: 0xC0EFCC, type: u16, verified: true}
   team_b: {addr: 0xC0EFCE, type: u16, verified: true}
 
@@ -85,6 +87,11 @@ teams:
     player_array_ptr:      {offset: 0x0C, type: u32}
     formation_index:       {offset: 0x18, type: u16}
     controlled_player_ptr: {offset: 0x1C, type: u32}
+  # Read through a pointer in the block: the first entry of the team's player
+  # array, i.e. its keeper's record. Tells which half of the player table the
+  # block's club has; it swaps with the clubs at half time.
+  pointed:
+    first_player_ptr:      {ptr_offset: 0x0C, offset: 0, type: u32}
 
 # Player and object records, 16 Dec 2026. One table of 98-byte records:
 # the ball, its shadow and the two goals sit before the 22 players. The
@@ -104,6 +111,8 @@ players:
     x_frac: {offset: 26, type: u16}
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
+    z:      {offset: 32, type: s16, note: "height above the pitch; 16.16 with z_frac (docs/ram_notes.md, 27 Dec 2026)"}
+    z_frac: {offset: 34, type: u16}
     cards:  {offset: 96, type: s16, verified: true, note: "0 none, 1 yellow, 2 second yellow just given, -1 sent off (docs/ram_notes.md, 27 Dec 2026)"}
   per_player: [number, x, y, cards]   # logged for each of the 22 records as playerNN.<field>
   pointed:             # records found through a long pointer, same layout

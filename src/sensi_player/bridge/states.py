@@ -30,7 +30,8 @@ def state_path(name_or_path: str | Path, states_dir: Path = STATES_DIR) -> Path:
     path = Path(text) if ("/" in text or "\\" in text) else states_dir / text
     if path.suffix != SUFFIX:
         path = path.with_name(path.name + SUFFIX)
-    path = path.resolve()
+    # Not resolve(): a linked state's fast copy belongs beside the link, not its target.
+    path = path.absolute()
     if any(ch.isspace() or ch in "\"'" for ch in str(path)):
         raise ValueError(f"save state path must not contain spaces or quotes: {path}")
     if not _NAME.match(path.name):

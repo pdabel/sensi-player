@@ -28,6 +28,7 @@ from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell
 from sensi_player.bridge.watch import WatchEntry, write_watch
 from sensi_player.game.ram_map import RamMap, load_ram_map
 from sensi_player.game.state import GameState, build_state
+from sensi_player.game.state import human_side as side_of_values
 
 BRIDGE_LUA = REPO_ROOT / "emulator" / "sensi_bridge.lua"
 POLL_S = 0.04  # 25 Hz; the game runs at 50 Hz PAL
@@ -67,19 +68,8 @@ def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
 
 
 def human_side(sample: Sample) -> str:
-    """The team our joystick (port 1) drives.
-
-    The flag looks like a controller number: 1 for port 1, 2 for the second
-    joystick, 0 for the computer. With two human teams, port 1 is ours.
-    """
-    a, b = sample.values["team_a.human_flag"], sample.values["team_b.human_flag"]
-    if a == 1 and b != 1:
-        return "a"
-    if b == 1 and a != 1:
-        return "b"
-    if bool(a) == bool(b):
-        raise RuntimeError(f"cannot tell our team: human flags a={a} b={b}")
-    return "a" if a else "b"
+    """The team our joystick (port 1) drives; see ``game.state.human_side``."""
+    return side_of_values(sample.values)
 
 
 def stick_text(stick: Joystick) -> str:

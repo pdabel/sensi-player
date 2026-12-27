@@ -97,6 +97,10 @@ def parse_ram_map(data: dict[str, Any]) -> RamMap:
                 continue
             entry = {"addr": int(block["addr"]) + int(spec["offset"]), **spec}
             fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified"))))
+        for key, spec in (teams.get("pointed") or {}).items():
+            entry = {"addr": int(spec["offset"]), "type": spec["type"]}
+            ptr = int(block["addr"]) + int(spec["ptr_offset"])
+            fields.append(_field(f"team_{side}.{key}", entry, bool(block.get("verified")), ptr))
 
     fields.extend(_player_fields(data))
 

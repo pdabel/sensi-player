@@ -69,12 +69,15 @@ The Lua diff is not vendored here yet; check its licence before adding it.
   (decision 0006).
 - `sensi_bridge.lua` can write words to RAM (`sensi.poke`), for staging a
   situation to test (decision 0007).
+- `step_bridge.lua`: startup script for training. Runs the emulator N frames at
+  a time on orders from Python over named pipes, and holds it in between
+  (decision 0008).
 - `default.lua`: startup script. With `SENSI_RECORD` or `SENSI_REPLAY` set it
   records or replays input from the first frame. Loads `sensi_bridge.lua`, reads the watch
   file (`SENSI_WATCH`, default `runs/ram_watch.txt`) and prints values such as
   `sensi: frame=50 ball.x=... ball.y=...` to stdout.
 
-Both are tested under a stock Lua 5.2 (FS-UAE 3.1.66 bundles 5.2.1) with a fake
+All are tested under a stock Lua 5.2 (FS-UAE 3.1.66 bundles 5.2.1) with a fake
 `uae` table: `tests/emulator/`. Install `lua5.2` to run those tests.
 
 ## Checked in FS-UAE (16 Dec 2026, Linux, built-in AROS ROM, no game)

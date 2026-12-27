@@ -39,6 +39,7 @@ from sensi_player.bridge.states import state_path
 from sensi_player.bridge.watch import write_watch
 from sensi_player.game.ram_map import load_ram_map
 from sensi_player.game.state import game_minute
+from sensi_player.game.state import our_score as score_of_values
 
 CHUNK_S = 1.0  # the bot plays in slices this long so goals show up within a second
 FULL_TIME_MINUTE = 90
@@ -89,8 +90,7 @@ def our_score(sample: Sample) -> tuple[int, int] | None:
         side = bc.human_side(sample)
     except RuntimeError:
         return None
-    them = "b" if side == "a" else "a"
-    return sample.values[f"score.team_{side}"], sample.values[f"score.team_{them}"]
+    return score_of_values(sample.values, side)
 
 
 def play_match(

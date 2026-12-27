@@ -24,7 +24,15 @@ from sensi_player.game.restarts import (
     restart_side,
 )
 
-__all__ = ["PLAY_PHASE", "GameState", "Point", "build_state", "game_minute"]
+__all__ = [
+    "PLAY_PHASE",
+    "GameState",
+    "Point",
+    "build_state",
+    "game_minute",
+    "human_side",
+    "our_score",
+]
 
 PLAYERS_PER_TEAM = 11
 SENT_OFF = -1  # playerNN.cards once a man is off; his record stays in the table
@@ -83,6 +91,39 @@ class GameState:
         return self.my_record is not None and self.my_record == self.carrier_record
 
 
+def human_side(values: Mapping[str, int]) -> str:
+    """The team block ("a" or "b") our joystick, port 1, drives.
+
+    The flag looks like a controller number: 1 for port 1, 2 for the second
+    joystick, 0 for the computer. With two human teams, port 1 is ours. Ask
+    on every sample, because the flags swap blocks at half time.
+    """
+    a, b = values["team_a.human_flag"], values["team_b.human_flag"]
+    if a == 1 and b != 1:
+        return "a"
+    if b == 1 and a != 1:
+        return "b"
+    if bool(a) == bool(b):
+        raise RuntimeError(f"cannot tell our team: human flags a={a} b={b}")
+    return "a" if a else "b"
+
+
+def our_score(values: Mapping[str, int], side: str) -> tuple[int, int]:
+    """Goals as (us, them) when we play as team block ``side``.
+
+    The two scores belong to the clubs, not to the team blocks: score.team_a
+    is the club in the first half of the player table, and it stays there when
+    the clubs swap blocks at half time (docs/ram_notes.md, 27 Dec 2026).
+    Without the player pointers, assume block A holds the first club.
+    """
+    them = "b" if side == "a" else "a"
+    ours = values.get(f"team_{side}.first_player_ptr")
+    theirs = values.get(f"team_{them}.first_player_ptr")
+    first = side == "a" if ours is None or theirs is None else ours < theirs
+    a, b = values["score.team_a"], values["score.team_b"]
+    return (a, b) if first else (b, a)
+
+
 def _fixed(values: Mapping[str, int], name: str) -> float:
     """A 16.16 value from ``name`` and ``name_frac`` if the frac was sampled."""
     frac = values.get(f"{name}_frac")
@@ -130,6 +171,7 @@ def build_state(
             _fixed(values, f"team_{human_side}.ctrl_x"),
             _fixed(values, f"team_{human_side}.ctrl_y"),
         )
+    score_us, score_them = our_score(values, human_side)
     top = Point(values["goal_top.x"] + GOAL_CENTRE_DX, values["goal_top.y"])
     bottom = Point(values["goal_bottom.x"] + GOAL_CENTRE_DX, values["goal_bottom.y"])
     keeper = _own_keeper(values, my_record)
@@ -143,8 +185,8 @@ def build_state(
         carrier_record=_record_index(values["match.ball_carrier_ptr"], table_base, record_size),
         attack_goal=bottom if own_goal is top else top,
         own_goal=own_goal,
-        score_us=values[f"score.team_{human_side}"],
-        score_them=values[f"score.team_{them}"],
+        score_us=score_us,
+        score_them=score_them,
         minute=game_minute(values),
         restart=_restart(values),
         restart_ours=_restart_ours(values, human_side),
