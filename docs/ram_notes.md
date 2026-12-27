@@ -347,3 +347,13 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
 - A save state brings back UAE's CPU timing options (`restore_cpu_extra` in
   `src/newcpu.cpp`), so one saved with cycle-exact timing turns it on again.
   `step_bridge.lua` sets its options after every restore.
+- Fast timing on Paul's Mac, 27 Dec 2026. Setting `cycle_exact false` right after
+  restoring `kickoff.uss` froze the emulated machine: no word of RAM changed
+  any more, though frames were still counted, and `cycle_exact true` woke it.
+  At other moments 12 of 106 switches froze it. The cause is not known (the
+  blitter was idle in all 12). A state saved in fast timing needs no switch:
+  25 of 25 restores ran. Over 3 x 3000 random decisions, fast and exact timing
+  looked alike (score 0-6 or 0-7 against 0-5, ball in play 47..54% against
+  45..54%), but the matches are not the same move for move.
+- `$C0EF68` (fire counter) and `$C0EF6A` (direction) stayed at 0 and 7 whatever
+  the stick did, in the same tests: those two map entries look wrong.

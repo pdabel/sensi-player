@@ -22,6 +22,10 @@
 --   S u d l r f n      hold this stick for n frames, then sample
 --   L 0xADDR path      restore a save state, then sample; ADDR is a word of RAM
 --                      this script overwrites first, to see the restore happen
+--   C name value ...   set UAE options from the next frame, answer at once
+--   W path             save a state; it is written while the next frames run
+--   F                  answer "ok <number>", a checksum of all RAM; the same
+--                      number some frames later means the machine is frozen
 --   Q                  close the emulator
 -- If Python goes away the pipe closes and the emulator exits with it, so a
 -- crashed training run leaves no emulators behind.
@@ -75,6 +79,18 @@ local function start_restore(addr, path)
   step.restoring = {addr = addr, left = step.RESTORE_TIMEOUT}
 end
 
+-- Weighted by position, so values that swap places still change it. Takes tens
+-- of milliseconds, so it is for checks at the start, not for every step.
+function step.checksum()
+  local sum = 0
+  for _, start in ipairs({0x000000, 0xC00000}) do
+    for addr = start, start + 0x7FFFE, 2 do
+      sum = (sum * 31 + (uae.peek_u16(addr) or 0)) % 2147483647
+    end
+  end
+  return sum
+end
+
 -- Carry out one order. Returns true if the machine should now run.
 function step.obey(line)
   local u, d, l, r, f, n = string.match(line, "^S ([01]) ([01]) ([01]) ([01]) ([01]) (%d+)$")
@@ -91,6 +107,22 @@ function step.obey(line)
     start_restore(tonumber(addr), path)
     return true
   end
+  local options = string.match(line, "^C (.+)$")
+  if options then
+    uae.write_config(options)
+    reply("ok")
+    return false
+  end
+  path = string.match(line, "^W (.+)$")
+  if path then
+    sensi.save_state(path)
+    reply("ok")
+    return false
+  end
+  if line == "F" then
+    reply(string.format("ok %d", step.checksum()))
+    return false
+  end
   if line == "Q" then
     step.quit()
     return true
@@ -106,8 +138,8 @@ local function wait_for_order()
       return
     end
     local ok, result = pcall(step.obey, line)
-    if ok then return end
-    reply("error " .. string.gsub(tostring(result), "\n", " "))
+    if ok and result then return end
+    if not ok then reply("error " .. string.gsub(tostring(result), "\n", " ")) end
   end
 end
 

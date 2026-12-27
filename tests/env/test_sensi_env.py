@@ -47,6 +47,9 @@ class FakeStepper:
         self.frame += 2
         return Sample(self.frame, dict(self.row))
 
+    def is_running(self) -> bool:
+        return True
+
     def close(self) -> None:
         self.closed = True
 
@@ -72,7 +75,8 @@ def test_emulator_starts_at_the_first_reset_only(match_row: Rows) -> None:
     assert starts == []
     env.reset(seed=1)
     env.reset()
-    assert starts == [1] and stepper.loads == [STATE, STATE]
+    # The first start restores once more, to see that the game is running.
+    assert starts == [1] and stepper.loads == [STATE, STATE, STATE]
     env.close()
     assert stepper.closed
 
@@ -165,3 +169,13 @@ def test_an_emulator_lost_mid_match_ends_the_episode_only(match_row: Rows) -> No
     assert dying.closed
     env.reset()
     assert env.step(np.int64(0))[3] is False
+
+
+def test_a_frozen_game_is_not_played(match_row: Rows) -> None:
+    class Frozen(FakeStepper):
+        def is_running(self) -> bool:
+            return False
+
+    env = SensiEnv(lambda: Frozen(match_row()), [STATE], load_ram_map())
+    with pytest.raises(StepperError, match="frozen"):
+        env.reset(seed=0)

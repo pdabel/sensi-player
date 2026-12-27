@@ -26,7 +26,9 @@ has Lua's `io` library (`LUA_UNSAFE`), which can open a named pipe like a file.
 - Before a restore, the script writes a marker over one of the scores and waits
   for it to go. That shows the first frame of the restored game.
 - "Fast" timing (no cycle-exact A500, one frame in 20 drawn) is set again after
-  every restore, because a save state brings its own timing back.
+  every restore, because a save state brings its own timing back. Switching a
+  running match can freeze the machine, so `bridge/fast_state.py` switches once,
+  checks that RAM still changes, and saves a fast copy of the state to train from.
 - The Lua shell bridge stays for bots, probes and anything in real time.
 
 ## Consequences
@@ -38,8 +40,9 @@ has Lua's `io` library (`LUA_UNSAFE`), which can open a named pipe like a file.
   times, and an emulator lost mid-match only cuts that episode short.
 - If Python dies the pipe closes and the emulator exits, so none are left over.
 - macOS and Linux only: Windows has no named pipes of this kind.
-- Fast timing is not quite a real A500. `scripts/speed_test.py` plays the same
-  idle minute both ways to see whether the match differs.
+- Fast timing is not quite a real A500. On Paul's Mac the same moves
+  soon lead to a different match, though long runs look alike. Check a trained
+  policy in exact timing now and then.
 - Checked on Linux with stock FS-UAE 3.1.66 (small fixes to its Lua build) and
   no game: steps are frame-exact, the machine holds between them, a restore
   takes about 20 ms. The real game has to be tried on Paul's Mac.

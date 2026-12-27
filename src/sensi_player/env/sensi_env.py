@@ -132,6 +132,9 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
             try:
                 if self._stepper is None:
                     self._stepper = self._make_stepper()
+                    self._stepper.load_state(state)
+                    if not self._stepper.is_running():
+                        raise StepperError(f"the game is frozen after restoring {state}")
                 sample = self._stepper.load_state(state)
                 return self._stepper.step(NEUTRAL, idle) if idle else sample
             except StepperError:
@@ -149,6 +152,10 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         return waited or before.side != now.side
 
 
+def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
+    return [WatchEntry(f.name, f.addr, f.type, f.ptr) for f in view_fields(ram_map)]
+
+
 def make_env(
     launch_config: LaunchConfig,
     states: Sequence[Path],
@@ -157,7 +164,7 @@ def make_env(
 ) -> SensiEnv:
     """A ``SensiEnv`` with its own FS-UAE process, started at the first reset."""
     ram = ram_map or load_ram_map()
-    entries = [WatchEntry(f.name, f.addr, f.type, f.ptr) for f in view_fields(ram)]
+    entries = watch_entries(ram)
     marker = ram.get(MARKER_FIELD).addr
 
     def start() -> Stepper:

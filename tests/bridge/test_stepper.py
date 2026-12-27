@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 import sensi_player.bridge.stepper as stepper_module
+from sensi_player.bridge.fast_state import fast_state_path, make_fast_state
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import LaunchConfig
 from sensi_player.bridge.stepper import PipeStepper, StepperError, load_order, step_order
@@ -79,6 +80,7 @@ def test_stick_is_held_until_the_next_step(stepper: PipeStepper) -> None:
 @needs_lua
 def test_load_state_answers_with_the_restored_game(stepper: PipeStepper, state: Path) -> None:
     stepper.step(Joystick(left=True), 3)
+    state.write_text("fast")
     sample = stepper.load_state(state)
     assert sample.values["restored"] == 7 and sample.values["counter"] == 1000
     assert sample.values["stick"] == 0
@@ -138,3 +140,22 @@ def test_reports_an_emulator_that_dies_at_boot(
     dead.chmod(0o755)
     with pytest.raises(StepperError, match="code 3"):
         PipeStepper(LaunchConfig(fs_uae=dead), ENTRIES, MARKER)
+
+
+@needs_lua
+def test_sees_a_frozen_game(stepper: PipeStepper, state: Path) -> None:
+    assert stepper.is_running()
+    stepper.load_state(state)  # saved in exact timing, switched to fast at once
+    assert not stepper.is_running()
+
+
+@needs_lua
+def test_fast_copy_of_an_exact_state_runs(config: LaunchConfig, state: Path) -> None:
+    out = make_fast_state(config, state, ENTRIES, MARKER)
+    assert out == fast_state_path(state) == state.with_name("k_fast.uss")
+    stepper = PipeStepper(config, ENTRIES, MARKER)
+    try:
+        stepper.load_state(out)
+        assert stepper.is_running()
+    finally:
+        stepper.close()

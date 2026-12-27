@@ -24,16 +24,19 @@ from pathlib import Path
 from typing import Protocol
 
 from sensi_player.bridge.client import Sample, parse_row
-from sensi_player.bridge.joystick import Joystick
+from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch
 from sensi_player.bridge.lua_shell import LuaShellError
 from sensi_player.bridge.watch import WatchEntry, write_watch
 
 STEP_LUA = REPO_ROOT / "emulator" / "step_bridge.lua"
 # UAE options for training speed: no cycle-exact A500 timing, draw one frame in 20.
+# Only for save states made with them (bridge.fast_state): switching timing in the
+# middle of a match sometimes freezes the machine for good.
 FAST_CONFIG = "cycle_exact false gfx_framerate 20"
-BOOT_TIMEOUT_S = 60.0
+BOOT_TIMEOUT_S = 20.0  # a few seconds is normal, also with eight at once
 REPLY_TIMEOUT_S = 30.0
+RUNNING_CHECK_FRAMES = 20
 
 
 class StepperError(RuntimeError):
@@ -46,6 +49,8 @@ class Stepper(Protocol):
     def step(self, stick: Joystick, frames: int) -> Sample: ...
 
     def load_state(self, path: Path) -> Sample: ...
+
+    def is_running(self) -> bool: ...
 
     def close(self) -> None: ...
 
@@ -113,6 +118,24 @@ class PipeStepper:
             raise FileNotFoundError(path)
         return self._order(load_order(path, self._marker_addr))
 
+    def is_running(self) -> bool:
+        """Run a few frames and see if any RAM changes; False if the game is frozen.
+
+        Frames go on being counted when the emulated processor is stuck, so
+        nothing else shows it. Moves the match on by ``RUNNING_CHECK_FRAMES``.
+        """
+        before = self._ask("F")
+        self.step(NEUTRAL, RUNNING_CHECK_FRAMES)
+        return self._ask("F") != before
+
+    def set_options(self, options: str) -> None:
+        """Change UAE options, given as "name value name value ..."."""
+        self._ask(f"C {options}")
+
+    def save_state(self, path: Path) -> None:
+        """Ask for a save state, written while the next frames run (see ``states``)."""
+        self._ask(f"W {path.resolve()}")
+
     def close(self) -> None:
         """Stop the emulator and remove the pipes. Safe to call twice."""
         if self._orders >= 0:
@@ -128,14 +151,21 @@ class PipeStepper:
             self._proc = None
         shutil.rmtree(self._dir, ignore_errors=True)
 
+    def _ask(self, line: str) -> str:
+        self._send(line)
+        return self._read_answer(REPLY_TIMEOUT_S)
+
     def _order(self, line: str) -> Sample:
+        self._send(line)
+        return self._read_row(REPLY_TIMEOUT_S)
+
+    def _send(self, line: str) -> None:
         if self._orders < 0:
             raise StepperError("the stepper is closed")
         try:
             os.write(self._orders, line.encode() + b"\n")
         except OSError as exc:
             raise StepperError(f"FS-UAE is gone: {exc}") from exc
-        return self._read_row(REPLY_TIMEOUT_S)
 
     def _open_orders(self, deadline: float) -> None:
         """Open our writing end once the emulator has its reading end open."""
@@ -152,11 +182,15 @@ class PipeStepper:
                 raise StepperError(f"FS-UAE did not run step_bridge.lua in {BOOT_TIMEOUT_S:.0f} s")
             time.sleep(0.05)
 
-    def _read_row(self, timeout_s: float) -> Sample:
+    def _read_answer(self, timeout_s: float) -> str:
         line = self._read_line(timeout_s)
         status, _, rest = line.partition(" ")
         if status != "ok":
             raise StepperError(rest or line)
+        return rest
+
+    def _read_row(self, timeout_s: float) -> Sample:
+        rest = self._read_answer(timeout_s)
         try:
             return parse_row(rest, self._names)
         except LuaShellError as exc:

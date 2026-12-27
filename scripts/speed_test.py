@@ -14,7 +14,8 @@ about five minutes. Leave the machine alone meanwhile. It measures:
 Before timing a mode it plays 600 random moves from the same seed and checks
 that the match gets going: a mode in which nobody kicks off is fast for nothing
 (that happened with fast timing, 27 Dec 2026). Fast timing turns off cycle-exact
-emulation of the A500. To try other UAE options, name them:
+emulation of the A500 and needs a save state of its own; the first run makes
+states/kickoff_fast.uss from kickoff.uss. To try other UAE options, name them:
 
     python scripts/speed_test.py --timing "a=cycle_exact memory" --modes a --instances 1
 
@@ -41,14 +42,14 @@ import gymnasium as gym
 from gymnasium.utils.env_checker import check_env
 
 from sensi_player.bridge.client import BridgeClient
+from sensi_player.bridge.fast_state import fast_state_path, make_fast_state
 from sensi_player.bridge.joystick import Joystick
 from sensi_player.bridge.launcher import REPO_ROOT, LaunchConfig, launch, wait_for_port
 from sensi_player.bridge.lua_shell import DEFAULT_PORT, LuaShell
 from sensi_player.bridge.states import state_path
 from sensi_player.bridge.stepper import FAST_CONFIG
-from sensi_player.bridge.watch import WatchEntry, write_watch
-from sensi_player.env.sensi_env import EnvConfig, SensiEnv, make_env
-from sensi_player.game.match_view import view_fields
+from sensi_player.bridge.watch import write_watch
+from sensi_player.env.sensi_env import MARKER_FIELD, EnvConfig, SensiEnv, make_env, watch_entries
 from sensi_player.game.ram_map import load_ram_map
 from sensi_player.game.restarts import PLAY_PHASE
 
@@ -106,6 +107,19 @@ def launch_config(args: argparse.Namespace, mode: str, name: str) -> LaunchConfi
     )
 
 
+def state_for(args: argparse.Namespace, mode: str, state: Path) -> Path:
+    """The save state for a mode; fast timing needs its own copy, made on first use."""
+    if "cycle_exact true" in args.timings[mode]:
+        return state
+    fast = fast_state_path(state)
+    if not fast.is_file():
+        ram = load_ram_map()
+        marker = ram.get(MARKER_FIELD).addr
+        make_fast_state(launch_config(args, mode, "convert"), state, watch_entries(ram), marker)
+        print(f"Made {fast} for fast timing")
+    return fast
+
+
 def rate_line(decisions_per_s: float, frames_per_step: int) -> str:
     times_real = decisions_per_s * frames_per_step / PAL_HZ
     days = ", ".join(
@@ -116,7 +130,7 @@ def rate_line(decisions_per_s: float, frames_per_step: int) -> str:
 
 def time_shell(args: argparse.Namespace, state: Path, seconds: float) -> dict[str, float]:
     """The bots' link: look at the game and set the stick, over the Lua shell, at full speed."""
-    entries = [WatchEntry(f.name, f.addr, f.type, f.ptr) for f in view_fields(load_ram_map())]
+    entries = watch_entries(load_ram_map())
     watch = write_watch(entries, OUT_DIR / "shell_watch.txt")
     cfg = launch_config(args, "fast", "shell")
     cfg = replace(cfg, extra_options={**cfg.extra_options, "lua_shell": "1"})
@@ -244,8 +258,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     config = EnvConfig()
 
+    states = {mode: state_for(args, mode, state) for mode in args.modes}
+
     def maker(mode: str, i: int) -> Callable[[], SensiEnv]:
-        return partial(make_env, launch_config(args, mode, f"{mode}{i}"), [state], None, config)
+        launching = launch_config(args, mode, f"{mode}{i}")
+        return partial(make_env, launching, [states[mode]], None, config)
 
     reference: list[object] | None = None
     checked = args.skip_check

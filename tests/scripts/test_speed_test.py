@@ -74,6 +74,9 @@ class Kickoff:
     def load_state(self, path: Path) -> Sample:
         return Sample(self.frame, dict(self.row))
 
+    def is_running(self) -> bool:
+        return True
+
     def close(self) -> None: ...
 
 
