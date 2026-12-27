@@ -34,6 +34,7 @@ class RestartKind(Enum):
     THROW_IN = "throw-in"
     FREE_KICK = "free kick"
     KEEPER_BALL = "keeper's ball"
+    PENALTY = "penalty"
     UNKNOWN = "unknown"
 
 
@@ -51,7 +52,9 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     4: RestartCode(RestartKind.CORNER, "out over the goal line left of the goal; left flag"),
     5: RestartCode(RestartKind.CORNER, "out over the goal line right of the goal; right flag"),
     13: RestartCode(RestartKind.FREE_KICK, "foul; a yellow card shows as 13 too"),
+    14: RestartCode(RestartKind.PENALTY, "Paul saw it on screen, 27 Dec 2026"),
     15: RestartCode(RestartKind.UNKNOWN, "seen twice; once taken from near the right flag"),
+    16: RestartCode(RestartKind.THROW_IN, "Paul saw it on screen: top-left quarter of the pitch"),
     17: RestartCode(RestartKind.UNKNOWN, "seen once; not identified"),
     18: RestartCode(
         RestartKind.THROW_IN, "seen once, left touchline; how it differs from 19 is open"
@@ -60,8 +63,8 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     24: RestartCode(RestartKind.UNKNOWN, "restart code only, with phase 101: end of half?"),
     26: RestartCode(RestartKind.UNKNOWN, "followed 24 after 200 frames, phase still 101"),
 }
-"""Cards and penalties have no code here yet: a carded foul reads 13 like any
-other, and no penalty has been recorded (docs/ram_notes.md)."""
+"""Cards have no code here yet: a carded foul reads 13 like any other
+(docs/ram_notes.md)."""
 
 
 def restart_kind(code: int) -> RestartKind:

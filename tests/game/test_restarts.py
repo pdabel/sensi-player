@@ -36,7 +36,8 @@ def frame(phase: int, x: float, y: float, **over: int) -> dict[str, int]:
 def test_codes_from_recorded_runs() -> None:
     assert restart_kind(1) is restart_kind(2) is RestartKind.GOAL_KICK
     assert restart_kind(4) is restart_kind(5) is RestartKind.CORNER
-    assert restart_kind(18) is restart_kind(19) is RestartKind.THROW_IN
+    assert restart_kind(16) is restart_kind(18) is restart_kind(19) is RestartKind.THROW_IN
+    assert restart_kind(14) is RestartKind.PENALTY
     assert restart_kind(13) is RestartKind.FREE_KICK
     assert restart_kind(0) is RestartKind.KICK_OFF
     assert restart_kind(77) is RestartKind.UNKNOWN

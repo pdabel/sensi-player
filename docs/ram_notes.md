@@ -161,17 +161,19 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | 4 | corner, left flag | out over the top line at x 142 in `chaser`; `chaser2` starts at (54, 54) |
   | 5 | corner, right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
   | 13 | free kick | after fouls, once with a yellow card; ball stays near the foul |
+  | 14 | penalty | Paul saw one for the computer on screen with `restart_log.py`, 27 Dec 2026 |
   | 15 | not known | `probe_m5`: play stopped with the carrier at (446, 182), team B's; team A's #5 then took it from (561, 73), near the right flag; also the demo at 8' |
+  | 16 | throw-in | Paul saw one for the computer in the top-left quarter of the pitch, 27 Dec 2026 |
   | 17 | not known | once in `probe1` |
   | 24, 26 | end of half or match? | only in `$C0F8DE`, with phase 101 for 860 frames at the end of `probe_m5` (24, then 26 after 200 frames) |
   | 18 | throw-in | once, left touchline, y 229 |
-  | 19 | throw-in | both touchlines, y 284..450; how 18 differs is open |
+  | 19 | throw-in | both touchlines, y 284..450; how 16, 18 and 19 differ is open |
 
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
 
-  Not found yet: yellow and red cards, and penalties. The one carded foul
+  Not found yet: yellow and red cards. The one carded foul
   on record (`probe_m3`, frame 583) shows only as code 13, the same as an
   uncarded foul, and none of the logged addresses changed for the card. No
-  red card or penalty is in any run. `restart_log.py --dump` saves RAM at
+  red card is in any run. `restart_log.py --dump` saves RAM at
   each stoppage so a run with fouls can be searched for card counters.
