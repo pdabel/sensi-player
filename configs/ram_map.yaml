@@ -66,7 +66,7 @@ match:
   # 1 from the foul until the card has been shown, while the camera leaves the
   # ball; booked_player_ptr then points at the booked player's record.
   booking_active:    {addr: 0xC0FA80, type: u16, verified: false}
-  card_shown:        {addr: 0xC0FA84, type: u16, verified: false, note: "while booking_active: 1 yellow, 2 straight red (from the code, not seen yet), 3 second yellow (red)"}
+  card_shown:        {addr: 0xC0FA84, type: u16, verified: false, note: "while booking_active: 1 yellow, 2 straight red, 3 second yellow (red)"}
   referee_strictness: {addr: 0xC0FA90, type: u16, verified: false, note: "chance of a yellow out of 32, fixed before kick-off"}
   booked_player_ptr: {addr: 0xC0FA86, type: u32, verified: false}
   # Game minutes as two decimal digits, one per byte: $C0B97A tens, $C0B97B

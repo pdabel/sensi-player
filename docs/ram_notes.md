@@ -291,7 +291,7 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   A straight red has still not come up.
 - **The referee's rule**, 27 Dec 2026, read from the match code that runs in
   slow RAM and checked against 45 fouls of the bot runs, whose cards all fit
-  it. No straight red has been seen yet, so that part is from the code alone.
+  it. The straight red came up the same day (last entry).
   - Foul: the slide hits the man the other team controls (within about 6
     units), he is not the keeper, he is within about 28 units of the ball,
     and the slide missed the ball. If it touched the ball first, only a hit
@@ -308,5 +308,12 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
     of these fouls. A second yellow is the same draw on a booked man.
   - No card is given if it would leave a team with more than five men out.
 - Writing to RAM works in the real game, 27 Dec 2026: with `fouling_bot.py
-  --stage`, Paul saw the defenders move upfield. No red yet: the attackers scored
-  before the last man reached them.
+  --stage`, Paul saw the defenders move upfield. In the first staged run the
+  attackers scored before the last man reached them.
+- **Straight red**, `runs/fouls/20261227-123042/`, 27 Dec 2026, a `--stage`
+  run: at 38' the bot's #3 fouled their #11 near (247, 136), about 104 units
+  from the goal centre, with none of his team-mates closer. `$C0FA84` read 2
+  as play stopped, and by the free kick #3's card value had gone from 0 to -1
+  without a yellow first, as the rule predicts. The squad list copy reads 3
+  for him and 2 for #11, who was sent off for a second yellow at 20' in the
+  same match. From the dumps; not yet confirmed on screen.

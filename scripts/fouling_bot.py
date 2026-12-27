@@ -283,10 +283,7 @@ def describe(row: Mapping[str, object]) -> str:
 
 
 def card_text(card: str) -> str:
-    """The card column in words. Any change but 0 to 1 is taken for a red.
-
-    0->-1 would be a straight red, which had not been seen when this was written.
-    """
+    """The card column in words: 0->1 is a yellow, 1->-1 a second one, 0->-1 a straight red."""
     if not card:
         return ""
     yellow = all(change.endswith(": 0->1") for change in card.split("; "))
