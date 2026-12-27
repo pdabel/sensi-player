@@ -5,10 +5,13 @@ referee books so few tackles that fouling by hand takes too long. It goes for
 the man nearest the ball and tries to come at him with the ball on his far
 side, because a slide that meets the ball first is a fair tackle.
 
-With ``last_man`` set it hunts for red cards. Paul: a foul by the last man on
-an attacker is always red. So near our goal it lets the attacker run and only
-brings him down once no team-mate is left between him and the keeper, and
-never in the penalty area, where the first nine penalties all came without a card.
+The referee's rule (docs/ram_notes.md, 27 Dec 2026) decides whom to go for.
+Only a hit on the man their side controls counts, near the ball. In the
+penalty area there is never a card. Elsewhere it is a straight red if the
+fouled man is nearer our goal than every team-mate of the tackler, and
+otherwise a yellow by luck. So with ``last_man`` set the bot lets an attacker
+run in our half until he is clear of the others, and fouls him anyway just
+before he reaches the area.
 
 All ranges and timings are guesses until a run on the real game shows how
 often they draw a foul.
@@ -37,11 +40,15 @@ class FoulerConfig:
     hold_frames: int = 150  # wait this long with the ball for someone to take it off us
     long_kick_frames: int = 25  # fire held this long on our keeper's kicks
     deadzone: float = 4.0
-    carry_radius: float = 16.0  # the ball this close to a man counts as at his feet
+    carry_radius: float = 16.0  # the ball this close to our keeper is his to kick
+    foul_radius: float = 28.0  # no foul is given with the ball further than this from the man
     last_man: bool = False
-    # Distances from our goal line. Penalties were given up to 91 units out.
-    box_depth: float = 100.0
-    danger_depth: float = 300.0  # last man rule from here to the box; ordinary fouls beyond
+    # The penalty area is 87 units deep and 143 to each side of the goal centre; these
+    # leave a little room. Depths are from our goal line.
+    box_depth: float = 95.0
+    box_half_width: float = 147.0
+    last_chance_depth: float = 135.0  # this near the area, foul even if he is not clear
+    danger_depth: float = 300.0  # further out, foul at once
 
 
 @dataclass
@@ -83,9 +90,9 @@ class Fouler:
 
     def _hunt(self, state: GameState, me: Point, ready: bool) -> Joystick:
         cfg = self.config
-        man = min(state.opponents, key=state.ball.distance)
+        man = state.their_man or min(state.opponents, key=state.ball.distance)
         gap = me.distance(man)
-        if not self._worth_a_foul(state):
+        if not self._worth_a_foul(state, man):
             self._near_since = None
             return self._towards(me, self._far_side(man, state.ball))
         if gap > 2 * cfg.slide_range:
@@ -99,8 +106,8 @@ class Fouler:
         if not behind and not impatient:
             return self._towards(me, self._far_side(man, state.ball))
         run = self._towards(me, man)
-        has_ball = man.distance(state.ball) <= cfg.carry_radius
-        if not ready or not has_ball or gap > cfg.slide_range or run == NEUTRAL:
+        near_ball = man.distance(state.ball) <= cfg.foul_radius
+        if not ready or not near_ball or gap > cfg.slide_range or run == NEUTRAL:
             return run
         self.slides += 1
         self._slide_start = state.frame
@@ -108,14 +115,16 @@ class Fouler:
         self._slide_stick = replace(run, fire=True)
         return self._slide_stick
 
-    def _worth_a_foul(self, state: GameState) -> bool:
-        cfg = self.config
-        depth = abs(state.ball.y - state.own_goal.y)
-        if not cfg.last_man or depth > cfg.danger_depth:
+    def _worth_a_foul(self, state: GameState, man: Point) -> bool:
+        cfg, goal = self.config, state.own_goal
+        if not cfg.last_man:
             return True
-        if depth < cfg.box_depth:
+        depth = abs(man.y - goal.y)
+        if depth <= cfg.box_depth and abs(man.x - goal.x) <= cfg.box_half_width:
             return False
-        return all(abs(p.y - state.own_goal.y) > depth for p in state.teammates)
+        if depth > cfg.danger_depth or depth <= cfg.last_chance_depth:
+            return True
+        return all(p.distance(goal) > man.distance(goal) for p in state.teammates)
 
     def _far_side(self, man: Point, ball: Point) -> Point:
         """A spot to slide from: the man between it and the ball."""

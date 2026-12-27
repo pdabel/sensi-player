@@ -92,6 +92,13 @@ def test_holds_fire_through_our_goal_kick_even_once_the_ball_is_in_play() -> Non
     assert bot.decide(replace(kick, me=Point(300, 300), frame=1200)) == NEUTRAL
 
 
+def test_goes_for_the_man_they_control_not_the_one_nearest_the_ball() -> None:
+    theirs = replace(BASE, me=Point(300, 375), their_man=Point(320, 395))
+    assert Fouler(FoulerConfig(patience_frames=0)).decide(theirs) == Joystick(
+        right=True, down=True, fire=True
+    )
+
+
 def test_does_not_slide_while_the_ball_is_loose() -> None:
     loose = replace(BASE, me=Point(300, 375), ball=Point(300, 430))
     assert Fouler().decide(loose) == Joystick(down=True)
@@ -110,9 +117,16 @@ def test_last_man_waits_until_no_team_mate_is_goal_side() -> None:
         teammates=(Point(100, 400),),
     )
     assert Fouler(config).decide(clear) == SLIDE
-    covered = replace(clear, teammates=(Point(100, 600),))
+    covered = replace(clear, teammates=(Point(250, 620),))
     assert not Fouler(config).decide(covered).fire
     assert Fouler().decide(covered) == SLIDE
+    # Deeper than the man but wide: further from the goal in a straight line, so no cover.
+    wide = replace(clear, teammates=(Point(60, 560),))
+    assert Fouler(config).decide(wide) == SLIDE
+    near_box = replace(
+        covered, me=Point(300, 545), ball=Point(300, 576), opponents=(Point(300, 570),)
+    )
+    assert Fouler(config).decide(near_box) == SLIDE
     in_box = replace(clear, me=Point(300, 600), ball=Point(300, 631), opponents=(Point(300, 625),))
     assert not Fouler(config).decide(in_box).fire
     upfield = replace(covered, own_goal=Point(304, 900))

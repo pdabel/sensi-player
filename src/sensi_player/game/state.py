@@ -63,6 +63,7 @@ class GameState:
     restart: RestartKind | None = None  # while play is stopped: what restart comes next
     restart_ours: bool | None = None  # during phase 102: True if we take it; None if unknown
     opponents: tuple[Point, ...] = ()  # their outfield players; empty if not sampled
+    their_man: Point | None = None  # the outfield player their side controls; None if none
     teammates: tuple[Point, ...] = ()  # our outfield players without me; empty if not sampled
 
     @property
@@ -147,6 +148,7 @@ def build_state(
         minute=game_minute(values),
         restart=_restart(values),
         restart_ours=_restart_ours(values, human_side),
+        their_man=_their_man(values, them, table_base, record_size),
         opponents=_outfield(values, my_record, ours=False),
         teammates=_outfield(values, my_record, ours=True),
     )
@@ -186,6 +188,17 @@ def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | Non
     if f"{name}.x" not in values:
         return None
     return Point(values[f"{name}.x"], values[f"{name}.y"])
+
+
+def _their_man(
+    values: Mapping[str, int], them: str, table_base: int, record_size: int
+) -> Point | None:
+    """The computer controls one man at a time too, through the same pointer as ours."""
+    ptr = values.get(f"team_{them}.controlled_player_ptr", 0)
+    record = _record_index(ptr, table_base, record_size)
+    if record is None or record % PLAYERS_PER_TEAM == 0 or f"team_{them}.ctrl_x" not in values:
+        return None
+    return Point(_fixed(values, f"team_{them}.ctrl_x"), _fixed(values, f"team_{them}.ctrl_y"))
 
 
 def _outfield(values: Mapping[str, int], my_record: int | None, ours: bool) -> tuple[Point, ...]:

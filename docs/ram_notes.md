@@ -287,5 +287,23 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   and saw the red card on screen. By the time the free kick was
   ready #7's value was **-1**: sent off. His record stays in the table, walking
   at (519, 421), so code that counts players has to skip -1. The squad list
-  copy says 2. `$C0FA84` = 2 may be a straight red (a guess).
+  copy says 2. `$C0FA84` = 2 is the straight red (next entry).
   A straight red has still not come up.
+- **The referee's rule**, 27 Dec 2026, read from the match code that runs in
+  slow RAM and checked against 45 fouls of the bot runs, whose cards all fit
+  it. No straight red has been seen yet, so that part is from the code alone.
+  - Foul: the slide hits the man the other team controls (within about 6
+    units), he is not the keeper, he is within about 28 units of the ball,
+    and the slide missed the ball. If it touched the ball first, only a hit
+    from behind counts.
+  - In the penalty area (his x 161..446, within 87 units of the goal line) it
+    is a penalty and there is never a card.
+  - Straight red, `$C0FA84` = 2: outside the area, when none of the tackler's
+    team-mates is as close or closer to the centre of their goal, (304, 49)
+    or (304, 689), than the fouled man. It is the straight-line distance, and
+    the keeper, the tackler and men sent off do not count. No luck involved.
+    This is Paul's last-man rule. +96 should then go from 0 to -1.
+  - Otherwise a yellow by luck, `$C0FA90` chances in 32. The value is drawn
+    before kick-off, so a save state fixes it: `kickoff.uss` has 8, a quarter
+    of these fouls. A second yellow is the same draw on a booked man.
+  - No card is given if it would leave a team with more than five men out.
