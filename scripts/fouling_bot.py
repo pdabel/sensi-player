@@ -24,7 +24,8 @@ stay in runs/.
 
 ``--stage`` sets up counter-attacks for a straight red (decision 0007): when an
 attacker has the ball in our half, it moves our other defenders upfield in RAM,
-so the bot is the last man. Those matches are for testing the referee only.
+and the bot's own man right behind the attacker, so he is the last man. Those
+matches are for testing the referee only.
 """
 
 from __future__ import annotations
@@ -46,9 +47,10 @@ import demo
 import restart_log as rl
 import start_match as sm
 
+from sensi_player.bots.ball_chaser import stick_towards
 from sensi_player.bots.fouler import Fouler, FoulerConfig
 from sensi_player.bridge.client import BridgeClient, Sample
-from sensi_player.bridge.joystick import Joystick
+from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import REPO_ROOT
 from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell, LuaShellError
 from sensi_player.bridge.states import state_path
@@ -63,7 +65,7 @@ from sensi_player.game.restarts import (
     restart_kind,
     restart_side,
 )
-from sensi_player.game.state import PLAYERS_PER_TEAM, SENT_OFF, GameState, build_state
+from sensi_player.game.state import PLAYERS_PER_TEAM, SENT_OFF, GameState, Point, build_state
 
 # Unknown codes count too: a sending-off may turn out to have its own.
 FOUL_KINDS = (RestartKind.FREE_KICK, RestartKind.PENALTY, RestartKind.UNKNOWN)
@@ -291,15 +293,17 @@ def card_text(card: str) -> str:
 
 
 class CounterAttack:
-    """Leaves the bot as last man by moving our other outfield players upfield in RAM.
+    """Leaves the bot as last man, right behind the attacker, by moving our players in RAM.
 
     Paul sees straight reds after a counter-attack with the defenders still up
-    the pitch. The bot rarely gets caught like that by itself.
+    the pitch. The bot rarely gets caught like that by itself. In the first
+    staged run the attackers shot before the last man got to them (Paul), so
+    he is put within reach of a slide, on the far side of the man from the ball.
     """
 
-    MIN_DEPTH = 150.0  # pitch units from our goal line; nearer, he reaches the area too soon
-    MAX_DEPTH = 300.0
-    CATCH_RANGE = 80.0  # our man has to be close enough to foul him
+    MIN_DEPTH = 180.0  # pitch units from our goal line; nearer, he shoots or reaches the area
+    MAX_DEPTH = 320.0
+    BEHIND = 22.0  # inside the bot's slide range, outside the 6 units where a slide hits
     UPFIELD = 450.0  # where our players go, from our goal line: the other half
     REPEAT_FRAMES = 500
 
@@ -312,17 +316,17 @@ class CounterAttack:
         self.count = 0
         self._last_frame: int | None = None
 
-    def __call__(self, state: GameState, values: Mapping[str, int]) -> None:
+    def __call__(self, state: GameState, values: Mapping[str, int]) -> bool:
+        """Set one up if the moment is right; True if players were moved."""
         man, me, goal = state.their_man, state.me, state.own_goal
         if not state.in_play or man is None or me is None or state.my_record is None:
-            return
+            return False
         if self._last_frame is not None and state.frame - self._last_frame < self.REPEAT_FRAMES:
-            return
-        close = me.distance(man) <= self.CATCH_RANGE
+            return False
         has_ball = man.distance(state.ball) <= FoulerConfig.foul_radius
         depth = abs(man.y - goal.y)
-        if not (close and has_ball and self.MIN_DEPTH <= depth <= self.MAX_DEPTH):
-            return
+        if not (has_ball and self.MIN_DEPTH <= depth <= self.MAX_DEPTH):
+            return False
         y = goal.y + (self.UPFIELD if man.y > goal.y else -self.UPFIELD)
         keeper = state.my_record - state.my_record % PLAYERS_PER_TEAM
         words = {}
@@ -331,12 +335,23 @@ class CounterAttack:
             covers = abs(values[f"{name}.y"] - goal.y) < self.UPFIELD
             if k != state.my_record and covers and values[f"{name}.cards"] != SENT_OFF:
                 words[self.ram_map.get(f"{name}.y").addr] = round(y)
+        spot = self._spot_behind(man, state.ball, goal)
+        for axis, value in (("x", spot.x), ("y", spot.y)):
+            words[self.ram_map.get(f"player{state.my_record:02d}.{axis}").addr] = round(value)
         self._last_frame = state.frame
-        if not words:
-            return
         self.client.write_words(words)
         self.count += 1
-        self.report(f"Counter-attack {self.count}: moved {len(words)} of our players upfield")
+        self.report(f"Counter-attack {self.count}: moved {len(words) - 2} of our players upfield")
+        return True
+
+    def _spot_behind(self, man: Point, ball: Point, goal: Point) -> Point:
+        """On one of the stick's eight directions, so the slide runs straight at him."""
+        run = stick_towards(ball.minus(man), deadzone=1.0)
+        if run == NEUTRAL:
+            run = stick_towards(goal.minus(man), deadzone=1.0)
+        dx, dy = run.right - run.left, run.down - run.up
+        step = self.BEHIND / ((dx * dx + dy * dy) ** 0.5 or 1.0)
+        return Point(man.x - dx * step, man.y - dy * step)
 
 
 class FullTime:
@@ -367,7 +382,7 @@ def play_match(
     is_alive: Callable[[], bool] = lambda: True,
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
-    stage: Callable[[GameState, Mapping[str, int]], None] | None = None,
+    stage: Callable[[GameState, Mapping[str, int]], bool] | None = None,
 ) -> bool:
     """Foul until full time; False if the emulator went away first."""
     if ram_map.player_base is None:
@@ -392,8 +407,8 @@ def play_match(
         state = build_state(
             sample.frame, sample.values, side, ram_map.player_base, ram_map.player_record_size
         )
-        if stage is not None:
-            stage(state, sample.values)
+        if stage is not None and stage(state, sample.values):
+            continue  # this state is out of date now; decide on the next frame
         stick = bot.decide(state)
         if stick != last_stick:
             client.set_joystick(stick)

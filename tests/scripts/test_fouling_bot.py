@@ -252,6 +252,23 @@ def breakaway(frame: int, man_y: int = 250) -> Sample:
     return s
 
 
+def test_decides_only_on_a_state_from_after_the_move() -> None:
+    client, clock = FakeClient([breakaway(1), breakaway(2)]), Clock()
+    alive = iter([True, True, True, False])
+    staged = iter([True, False])
+    fb.play_match(
+        client,
+        Fouler(),
+        lambda s, side: None,
+        RAM,
+        lambda: next(alive),
+        clock,
+        clock.sleep,
+        stage=lambda state, values: next(staged),
+    )
+    assert len(client.sticks) == 1
+
+
 def test_stages_a_counter_attack_by_moving_the_covering_players() -> None:
     client, lines = PokeRecorder(), []
     stage = fb.CounterAttack(client, RAM, lines.append)
@@ -265,7 +282,12 @@ def test_stages_a_counter_attack_by_moving_the_covering_players() -> None:
     step(breakaway(3))
     # Not the keeper, the bot's own man (4), the one sent off (2) or the one upfield (3).
     moved = [RAM.get(f"player{k:02d}.y").addr for k in (1, 5, 6, 7, 8, 9, 10)]
-    assert client.words == [dict.fromkeys(moved, 499)]
+    assert client.words[0] == {
+        **dict.fromkeys(moved, 499),
+        # The bot's man: straight behind theirs, who runs at the top goal.
+        RAM.get("player04.x").addr: 300,
+        RAM.get("player04.y").addr: 272,
+    }
     step(breakaway(400))
     assert len(client.words) == 1
     step(breakaway(503))
