@@ -18,6 +18,9 @@ class Lesson:
     env: EnvConfig
     run: str  # the usual name for a training run on it
     varied_starts: bool = False  # from a pool of moments (train.state_pool), not kick-off
+    # For lessons that add opponents as the bot improves (train.ramp): what the
+    # snapshots' test draws from. It stays the same, so snapshots compare.
+    test_opponents: tuple[int, ...] | None = None
 
 
 # Lesson 1: score in an empty goal. 40 s of game time is long enough to
@@ -26,14 +29,20 @@ class Lesson:
 # on the toy pitch it kicked once and stood still, 140,000 decisions long.
 EMPTY_GOAL = EnvConfig(
     max_steps=500,
-    clear_opponents=True,
+    opponents=(0,),
     end_when_out=True,
     weights=RewardWeights(near_ball=0.005),
 )
 
 # Lesson 2: score before the computer does, from any moment of a match. A minute
-# of play holds several attacks each way; the next goal ends the try.
-COMPUTER = EnvConfig(max_steps=750, jitter_frames=10, skip_stoppages=True)
+# of play holds several attacks each way; the next goal ends the try. It still has
+# to learn to fetch the ball from anywhere, so lesson 1's pay for that stays.
+COMPUTER = EnvConfig(
+    max_steps=750,
+    jitter_frames=10,
+    skip_stoppages=True,
+    weights=RewardWeights(near_ball=0.005),
+)
 
 # The exam for lesson 2, not a lesson: whole matches from kick-off. About 6
 # minutes of play make 4500 decisions, so the limit only catches a stuck match.
@@ -41,5 +50,5 @@ WHOLE_MATCH = EnvConfig(max_steps=9000, end_on_goal=False, skip_stoppages=True, 
 
 LESSONS: Mapping[str, Lesson] = {
     "empty-goal": Lesson(EMPTY_GOAL, "lesson1"),
-    "computer": Lesson(COMPUTER, "lesson2", varied_starts=True),
+    "computer": Lesson(COMPUTER, "lesson2", varied_starts=True, test_opponents=(1, 4, 7, 11)),
 }

@@ -19,7 +19,8 @@ from anywhere. The design doc asks for a pool of starting states.
 - They are saved in fast timing, so training needs no switch. Watching a try
   from one uses fast timing too, at normal speed; whole matches are watched in exact timing.
 - A try ends at the next goal or after a minute of play. Its reward is the design
-  doc's table; lesson 1's extra reward for nearing the ball is gone.
+  doc's table plus lesson 1's small extra reward for nearing the ball: it still has
+  to learn to fetch the ball from anywhere.
 - While men walk to a restart the stick does nothing, so those frames pass
   without a decision (`skip_stoppages`).
 - The exam is 20 whole matches (`watch_bot.py --match`), the "done" test of milestone 4.

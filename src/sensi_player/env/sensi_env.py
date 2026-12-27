@@ -31,6 +31,7 @@ from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
 from sensi_player.game.ram_map import RamMap, load_ram_map
 from sensi_player.game.restarts import PLAY_PHASE, READY_PHASE, STOPPING_PHASE
+from sensi_player.game.state import PLAYERS_PER_TEAM
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +59,9 @@ class EnvConfig:
     jitter_frames: int = 50  # idle a random 0..N frames after a reset, so starts differ
     end_on_goal: bool = True
     # The lessons' settings (env.lessons). They make it another game than a match.
-    clear_opponents: bool = False  # keep the other team, keeper too, off the pitch
+    # How many of the other team are on the pitch, keeper first, drawn from these
+    # for each try. The rest are kept beside it (decision 0010).
+    opponents: tuple[int, ...] = (PLAYERS_PER_TEAM,)
     end_when_out: bool = False  # the episode is over once play stops for any reason
     # Let the men walk to a restart without asking the policy, whose stick does
     # nothing meanwhile. About half of a match is spent like that.
@@ -88,6 +91,8 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._config = config or EnvConfig()
         self._views = ViewBuilder(ram_map)
         self._clearing = Clearing(ram_map, self._views)
+        self._choices = self._config.opponents
+        self._opponents = PLAYERS_PER_TEAM  # in this try
         self._stepper: Stepper | None = None
         self._rewards = RewardTracker(self._config.weights)
         self._view: MatchView | None = None
@@ -101,19 +106,28 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         """The match as of the last step, for hand-coded bots and logging."""
         return self._view
 
+    def set_opponents(self, choices: Sequence[int]) -> None:
+        """Draw the number of opponents from these instead, from the next reset on."""
+        self._choices = tuple(choices)
+
     def reset(
         self, *, seed: int | None = None, options: dict[str, Any] | None = None
     ) -> tuple[FloatArray, dict[str, Any]]:
         super().reset(seed=seed)
         state = self._states[int(self.np_random.integers(len(self._states)))]
         idle = int(self.np_random.integers(self._config.jitter_frames + 1))
+        self._opponents = self._choices[int(self.np_random.integers(len(self._choices)))]
         sample = self._start_match(state, idle)
         self._view = self._look(sample)
         self._rewards = RewardTracker(self._config.weights)
         self._steps = 0
         self._stopping = 0
         self._stopped_at = None
-        return observe(self._view), {"state": state.stem, "idle_frames": idle}
+        return observe(self._view), {
+            "state": state.stem,
+            "idle_frames": idle,
+            "opponents": self._opponents,
+        }
 
     def step(self, action: np.int64) -> tuple[FloatArray, float, bool, bool, dict[str, Any]]:
         if self._stepper is None or self._view is None:
@@ -121,9 +135,9 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         before = self._view
         stick = action_to_stick(int(action), before.side)
         try:
-            if self._config.clear_opponents and before.in_play:
+            if self._opponents < PLAYERS_PER_TEAM and before.in_play:
                 # Every time, because they run back as soon as they are let go.
-                self._stepper.write_words(self._clearing.words(self._values))
+                self._stepper.write_words(self._clearing.words(self._values, self._opponents))
             sample = self._stepper.step(stick, self._config.frames_per_step)
             if self._config.skip_stoppages:
                 sample = self._skip_stoppage(self._stepper, sample)
@@ -140,6 +154,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                     "emulator_lost": str(exc),
                     "outcome": "lost",
                     "steps": self._steps,
+                    "opponents": self._opponents,
                 },
             )
         now = self._look(sample)
@@ -160,6 +175,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         }
         if terminated or truncated:
             info["steps"] = self._steps
+            info["opponents"] = self._opponents
             info["outcome"] = _outcome(parts, half_over, truncated)
             if whole:
                 info["outcome"] = _result(now) if half_over else "time"

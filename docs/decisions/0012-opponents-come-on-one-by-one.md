@@ -1,0 +1,32 @@
+# 0012: In lesson 2 the opponents come on one by one
+
+- Date: 2026-12-27
+- Status: proposed
+
+## Context
+
+The first test of lesson 2 went from an empty goal straight to the full computer
+team. In 45 minutes (272,000 decisions, 966 tries) the bot scored once, and it then
+lost all 20 exam matches, 0-98 on goals. The lesson 1 bot also lost all 20 (0-101).
+With almost no goals there is nothing to learn scoring from.
+
+## Decision
+
+- Tries still start from the saved moments, but only some of the other team play:
+  keeper first, then in the order of the player table (defence, midfield,
+  attack). The rest are kept beside the pitch as in lesson 1 (decision 0010).
+- It starts with nobody. One more man comes on once the bot scored in at least half of
+  its last 100 tries against the current number. The number is saved with the run.
+- Half of the tries have the current number and half fewer, drawn evenly, so
+  goals keep coming and earlier skills are not forgotten.
+- Snapshots are always tested against 1, 4, 7 or 11 men, drawn by lot from the
+  same seed. Testing at the current number would make a better bot look no better.
+- Play goes on after a stoppage, unlike lesson 1. Men kept aside are let go
+  while play is stopped, so they can take their restarts.
+
+## Consequences
+
+- With few men on, the computer hardly attacks, so defending is learned late.
+- Half in 100 is a guess. If it gets stuck at some number, that threshold and the
+  length of a try are the first things to look at.
+- The exam does not change: whole matches against all eleven.

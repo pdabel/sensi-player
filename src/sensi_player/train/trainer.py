@@ -21,6 +21,7 @@ import numpy as np
 from sensi_player.train.learner import Learner, save_latest
 from sensi_player.train.ppo import LossParts, Rollout
 from sensi_player.train.progress_chart import write_chart
+from sensi_player.train.ramp import Ramp
 from sensi_player.train.snapshots import (
     DECISIONS_PER_S,
     Snapshot,
@@ -45,7 +46,8 @@ COLUMNS = (
     "value_loss",
     "kl",
     "emulators_lost",
-    "recent_conceded_rate",  # last, so that files from before it existed still fit
+    "recent_conceded_rate",  # from here on last, so that older files still fit
+    "opponents",
 )
 
 
@@ -62,6 +64,7 @@ class Episode:
     outcome: str  # goal, conceded, out, time, half or lost
     reward: float
     decisions: int
+    opponents: int
 
 
 class Player:
@@ -107,7 +110,9 @@ class Player:
                 if cut[i]:
                     r.cut_values[t, i] = policy.values(infos["final_obs"][i][None])[0]
                 outcome, steps = str(final["outcome"][i]), int(final["steps"][i])
-                episodes.append(Episode(outcome, float(self._reward[i]), steps))
+                episodes.append(
+                    Episode(outcome, float(self._reward[i]), steps, int(final["opponents"][i]))
+                )
                 self._reward[i] = 0.0
         r.last_values[:] = policy.values(self._obs)
         return r, episodes
@@ -166,6 +171,7 @@ class Report:
             round(parts.kl, 4),
             self._lost,
             round(conceded / len(recent), 3),
+            p.opponents,
         )
         new = not self._path.exists()
         with self._path.open("a", newline="") as f:
@@ -190,11 +196,13 @@ def train(
     should_stop: Callable[[], bool],
     say: Callable[[str], None] = print,
     max_failures: int = 5,
+    test_opponents: tuple[int, ...] | None = None,
 ) -> None:
     """Train ``learner`` in place until stopped or done; always leaves a fresh save.
 
     If the copies of the game fail for good, new ones are made, up to
-    ``max_failures`` times without an update in between.
+    ``max_failures`` times without an update in between. ``test_opponents``
+    makes it a lesson that adds opponents (train.ramp), and is what its tests use.
     """
     started = saved = clock = time.monotonic()
     report = Report(folder / "progress.csv", config.report_every_s, say)
@@ -207,20 +215,31 @@ def train(
             or (limit is not None and time.monotonic() - started >= limit)
         )
 
+    ramp = None if test_opponents is None else Ramp(learner.progress.opponents)
+
+    def set_opponents(envs: gym.vector.VectorEnv[Any, Any, Any], testing: bool = False) -> None:
+        if ramp is not None and test_opponents is not None:
+            choices = test_opponents if testing else ramp.choices()
+            envs.call("set_opponents", choices)  # type: ignore[attr-defined]
+
     failures = 0
     player: Player | None = None
     try:
         while not done():
             try:
                 if player is None:
-                    player = Player(make_envs(), _fresh_seed(learner))
+                    envs = make_envs()
+                    set_opponents(envs)
+                    player = Player(envs, _fresh_seed(learner))
                 if is_due(learner.progress.decisions, read_snapshots(folder)):
                     save_latest(learner, folder)
                     say("Testing a snapshot...")
                     test_start = time.monotonic()
+                    set_opponents(player.envs, testing=True)
                     snapshot = take_snapshot(learner, player.envs, folder, done)
                     write_chart(folder)
                     say(describe(snapshot))
+                    set_opponents(player.envs)
                     player.restart(_fresh_seed(learner))
                     report.leave_out(time.monotonic() - test_start)
                 rollout, episodes = player.rollout(learner, done)
@@ -244,6 +263,16 @@ def train(
             p.episodes += len(episodes)
             p.goals += sum(e.outcome == "goal" for e in episodes)
             p.seconds += now - clock
+            if ramp is not None and any(
+                [
+                    ramp.add(e.opponents, e.outcome == "goal")
+                    for e in episodes
+                    if e.outcome != "lost"
+                ]
+            ):
+                p.opponents = ramp.opponents
+                say(f"It scores often enough: now against up to {p.opponents} of their men.")
+                set_opponents(player.envs)
             clock = now
             report.add(learner, episodes, p.decisions - before, now - learn_start, parts)
             if now - saved >= config.save_every_s:

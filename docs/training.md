@@ -38,9 +38,15 @@ train, starting with what lesson 1 taught:
     python scripts/make_states.py --fs-uae ~/fs-uae/fs-uae --player lesson1
     python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson1
 
+The opponents come on one by one: nobody at first, then their keeper, the
+defence, midfield and attack. The next man comes on once the bot scored in half
+of its last 100 tries against the current number (decision 0012). Half of the tries
+have fewer men than that, so it keeps what it learned.
+
 Stopping, the chart and the snapshots work the same; add `--run lesson2` to
-`watch_bot.py`. A snapshot's score is how many of the 40 tries the bot scored
-in first. The exam is 20 whole matches from kick-off:
+`watch_bot.py`, and `--opponents 1` to watch it against their keeper only. A
+snapshot's score is how many of the 40 tries the bot scored in first. Those are
+always against 1, 4, 7 or 11 men, drawn by lot, however far training has got. The exam is 20 whole matches from kick-off:
 
     python scripts/watch_bot.py --fs-uae ~/fs-uae/fs-uae --run lesson2 --match --fast --tries 20
 

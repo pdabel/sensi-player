@@ -1,4 +1,4 @@
-"""Keep the other team out of the way, so the policy can learn to score first.
+"""Keep some or all of the other team out of the way, so the policy learns in steps.
 
 Their positions are written to RAM before every decision (decision 0010).
 They line up beside the pitch, level with our own half: men who were sent off
@@ -28,11 +28,15 @@ class Clearing:
             for k in range(2 * PLAYERS_PER_TEAM)
         ]
 
-    def words(self, values: Mapping[str, int]) -> dict[int, int]:
-        """RAM address to value for the other eleven, given the last sampled row."""
+    def words(self, values: Mapping[str, int], staying: int = 0) -> dict[int, int]:
+        """RAM address to value for the other team, given the last sampled row.
+
+        ``staying`` of them are left alone: the keeper first, then in the order
+        of the player table, which runs from defence to attack.
+        """
         side = human_side(values)
         words: dict[int, int] = {}
-        for i, k in enumerate(self._views.their_records(values)):
+        for i, k in enumerate(self._views.their_records(values)[staying:]):
             at = from_attack_frame(Point(ASIDE_X, FIRST_Y + i * SPACING), side)
             x_addr, y_addr = self._addresses[k]
             words[x_addr], words[y_addr] = round(at.x), round(at.y)

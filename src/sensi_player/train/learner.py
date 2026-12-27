@@ -33,6 +33,7 @@ class Progress:
     episodes: int = 0
     goals: int = 0
     seconds: float = 0.0  # spent training, over all sittings
+    opponents: int = 0  # how many it has worked up to, in a lesson that adds them
 
 
 @dataclass

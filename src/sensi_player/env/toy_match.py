@@ -30,7 +30,8 @@ RUN = 1.6  # pitch units per frame
 KICK = 6.0
 ROLL = 0.97  # share of its speed the ball keeps each frame
 REACH = 8.0  # pitch units
-KEEPER_REACH = 60.0
+PAUSE = 50  # frames; every stoppage is followed by a kick-off for us
+KEEPER_REACH = 12.0  # to each side; he stands still in the middle
 STRIKER = 10  # the only man of ours who moves
 THEIR_KEEPER = PLAYERS_PER_TEAM
 A_BLOCK, B_BLOCK = 0x1000, 0x2000  # any two different pointers will do
@@ -46,9 +47,11 @@ class ToyMatch:
         self._names = {f.addr: f.name for f in view_fields(ram_map) if f.ptr is None}
         self._zero = {f.name: 0 for f in view_fields(ram_map)}
         self._frame = 0
+        self._stopped = 0  # frames since play stopped
         self._kick_off()
 
     def _kick_off(self) -> None:
+        self._stopped = 0
         self._row = dict(self._zero)
         self._row |= {
             "team_a.human_flag": 1,
@@ -98,6 +101,13 @@ class ToyMatch:
     def _one_frame(self, stick: Joystick) -> None:
         self._frame += 1
         phase = self._row["match.phase"]
+        if phase == STOPPING_PHASE:
+            self._stopped += 1
+            if self._stopped > PAUSE:
+                scores = {k: v for k, v in self._row.items() if k.startswith("score.")}
+                self._kick_off()
+                self._row |= scores
+            return
         if phase == READY_PHASE and stick.fire:
             self._row["match.phase"] = PLAY_PHASE
         elif phase != PLAY_PHASE:

@@ -23,13 +23,15 @@ import argparse
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import train as training
 
 from sensi_player.env.lessons import LESSONS, WHOLE_MATCH
-from sensi_player.env.sensi_env import SensiEnv
+from sensi_player.env.sensi_env import EnvConfig, SensiEnv
+from sensi_player.game.state import PLAYERS_PER_TEAM
 from sensi_player.train.games import single_env, training_envs
 from sensi_player.train.learner import Learner, load_latest
 from sensi_player.train.snapshots import (
@@ -63,12 +65,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--list", action="store_true", help="list the snapshots and stop")
     p.add_argument("--run", default="lesson1", help="name of the training run")
     p.add_argument("--match", action="store_true", help="whole matches against the computer")
+    p.add_argument("--opponents", type=int, help="on the pitch, 0 to 11, keeper first")
     p.add_argument("--copies", type=int, default=4, help="matches at once with --match --fast")
     p.add_argument("--tries", type=int, default=10)
     p.add_argument("--fast", action="store_true", help="no window, as fast as it goes")
     p.add_argument("--best", action="store_true", help="always the likeliest move")
     p.add_argument("--seed", type=int, default=1)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.opponents is not None and not 0 <= args.opponents <= PLAYERS_PER_TEAM:
+        p.error("--opponents must be 0 to 11")
+    return args
 
 
 def open_save(folder: Path, name: str) -> Learner:
@@ -105,8 +111,10 @@ def print_match(t: Try) -> None:
     print(f"{WORDS[t.outcome].capitalize()} {t.score[0]}-{t.score[1]}", flush=True)
 
 
-def many_matches(args: argparse.Namespace, learner: Learner, folder: Path) -> Counter[str]:
-    envs = training_envs(training.game_from(args, folder), args.copies, WHOLE_MATCH)
+def many_matches(
+    args: argparse.Namespace, learner: Learner, folder: Path, config: EnvConfig
+) -> Counter[str]:
+    envs = training_envs(training.game_from(args, folder), args.copies, config)
     try:
         played = play_tries(
             envs, learner.policy, args.tries, args.seed, lambda: False, report=print_match
@@ -131,12 +139,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     learner = open_save(folder, args.save)
     print(f"{args.run}, after {learner.progress.decisions:,} decisions of training.")
-    if args.match and args.fast:
-        print_matches(many_matches(args, learner, folder))
-        return 0
     lesson = LESSONS[learner.lesson]
+    config = WHOLE_MATCH if args.match else lesson.env
+    if args.opponents is not None:
+        config = replace(config, opponents=(args.opponents,))
+    if args.match and args.fast:
+        print_matches(many_matches(args, learner, folder, config))
+        return 0
     game = training.game_from(args, folder, lesson.varied_starts and not args.match)
-    env = single_env(game, WHOLE_MATCH if args.match else lesson.env, show=not args.fast)
+    env = single_env(game, config, show=not args.fast)
     try:
         outcomes = play(env, learner, args.tries, args.seed, args.best)
     except KeyboardInterrupt:

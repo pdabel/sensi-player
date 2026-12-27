@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+import sensi_player.train.ramp as ramp_module
 import sensi_player.train.snapshots as snapshots_module
 from sensi_player.env.lessons import EMPTY_GOAL
 from sensi_player.train.learner import Learner, load_latest
@@ -38,6 +39,34 @@ def test_trains_to_the_limit_and_leaves_a_save(
     assert (tmp_path / "progress.csv").read_text().startswith("decisions,")
     assert [s.number for s in read_snapshots(tmp_path)] == [0]
     assert (tmp_path / "progress.html").exists()
+
+
+def test_adds_opponents_and_tests_against_the_same_ones(
+    small_learner: Learner, toy_envs: MakeEnvs, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ramp_module, "WINDOW", 1)
+    monkeypatch.setattr(ramp_module, "PASS_RATE", 0.0)  # every try is good enough
+    asked: list[tuple[int, ...]] = []
+    envs = toy_envs(config=replace(EMPTY_GOAL, max_steps=20))
+    call = envs.call
+
+    def spy(name: str, choices: tuple[int, ...]) -> Any:
+        asked.append(choices)
+        return call(name, choices)
+
+    envs.call = spy
+    config = TrainConfig(max_decisions=256)
+    train(
+        small_learner,
+        lambda: envs,
+        tmp_path,
+        config,
+        lambda: False,
+        say=lambda _: None,
+        test_opponents=(1, 11),
+    )
+    assert asked[:4] == [(0,), (1, 11), (0,), (0, 1)]  # the test comes before any training
+    assert saved(tmp_path).progress.opponents >= 1
 
 
 def test_stopping_in_the_middle_keeps_what_was_learned(

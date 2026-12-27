@@ -13,7 +13,8 @@ tries, and the snapshots that leap ahead are marked. Watch any of them play with
 scripts/watch_bot.py. For a fresh start, give another --run name.
 
 Lesson 2, against the computer, starts from many moments of real matches
-(scripts/make_states.py) and with what lesson 1 taught:
+(scripts/make_states.py) and with what lesson 1 taught. The opponents come on one
+by one, as the bot copes:
 
     python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson1
 
@@ -169,7 +170,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         report_every_s=args.report_every,
     )
     envs = partial(training_envs, game, args.copies, LESSONS[learner.lesson].env)
-    train(learner, envs, folder, config, stop, say=partial(print, flush=True))
+    train(
+        learner,
+        envs,
+        folder,
+        config,
+        stop,
+        say=partial(print, flush=True),
+        test_opponents=LESSONS[learner.lesson].test_opponents,
+    )
     p = learner.progress
     print(f"Saved at {p.decisions:,} decisions, {p.goals:,} goals. Run it again to carry on.")
     del held
