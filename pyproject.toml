@@ -15,11 +15,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Milestone 3 onwards
+# Milestone 3 onwards. No PyTorch: it has no build for Paul's Intel Mac (decision 0009).
 rl = [
     "gymnasium>=1.4",
-    "stable-baselines3>=2.9",
-    "tensorboard",
 ]
 # Milestone 6
 agent = [

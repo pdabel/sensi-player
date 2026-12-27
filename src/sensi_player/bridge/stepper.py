@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import Protocol
@@ -50,6 +50,8 @@ class Stepper(Protocol):
 
     def load_state(self, path: Path) -> Sample: ...
 
+    def write_words(self, words: Mapping[int, int]) -> None: ...
+
     def is_running(self) -> bool: ...
 
     def close(self) -> None: ...
@@ -63,6 +65,11 @@ def step_order(stick: Joystick, frames: int) -> str:
 
 def load_order(path: Path, marker_addr: int) -> str:
     return f"L {marker_addr:#x} {path}"
+
+
+def write_order(words: Mapping[int, int]) -> str:
+    """Negative values go as two's complement, which is how the 68000 holds them."""
+    return "P " + " ".join(f"{addr} {value % 65536}" for addr, value in words.items())
 
 
 class PipeStepper:
@@ -117,6 +124,18 @@ class PipeStepper:
         if not path.is_file():
             raise FileNotFoundError(path)
         return self._order(load_order(path, self._marker_addr))
+
+    def write_words(self, words: Mapping[int, int]) -> None:
+        """Write 16-bit values to RAM between two frames.
+
+        This changes the game, so it is for setting up a lesson or a test,
+        never for a match that counts (decisions 0007 and 0010).
+        """
+        if not words:
+            return
+        written = self._ask(write_order(words))
+        if written != str(len(words)):
+            raise StepperError(f"wrote {written} words, expected {len(words)}")
 
     def is_running(self) -> bool:
         """Run a few frames and see if any RAM changes; False if the game is frozen.

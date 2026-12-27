@@ -15,7 +15,13 @@ import sensi_player.bridge.stepper as stepper_module
 from sensi_player.bridge.fast_state import fast_state_path, make_fast_state
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import LaunchConfig
-from sensi_player.bridge.stepper import PipeStepper, StepperError, load_order, step_order
+from sensi_player.bridge.stepper import (
+    PipeStepper,
+    StepperError,
+    load_order,
+    step_order,
+    write_order,
+)
 from sensi_player.bridge.watch import WatchEntry
 
 FAKE = Path(__file__).with_name("fake_fs_uae.lua")
@@ -57,6 +63,7 @@ def state(tmp_path: Path) -> Path:
 def test_order_lines() -> None:
     assert step_order(Joystick(up=True, fire=True), 4) == "S 1 0 0 0 1 4"
     assert load_order(Path("/s/k.uss"), 0xC0EFCC) == "L 0xc0efcc /s/k.uss"
+    assert write_order({0xC00000: 5, 0xC00002: -20}) == "P 12582912 5 12582914 65516"
     with pytest.raises(ValueError):
         step_order(NEUTRAL, 0)
 
@@ -159,3 +166,14 @@ def test_fast_copy_of_an_exact_state_runs(config: LaunchConfig, state: Path) -> 
         assert stepper.is_running()
     finally:
         stepper.close()
+
+
+@needs_lua
+def test_writes_words_between_frames(stepper: PipeStepper) -> None:
+    stepper.write_words({0xC00000: 500, 0xC00004: 9})
+    stepper.write_words({})
+    sample = stepper.step(NEUTRAL, 1)
+    assert (sample.values["counter"], sample.values["restored"]) == (501, 9)
+    with pytest.raises(StepperError, match="cannot poke"):
+        stepper.write_words({0xDFF000: 1})
+    stepper.step(NEUTRAL, 1)

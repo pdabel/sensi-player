@@ -6,7 +6,7 @@ goals, they should appear by themselves.
 
 The small rewards are built so that going round in circles earns nothing:
 moving the ball back costs what moving it forward paid, losing it costs what
-winning it paid, and a shot on target pays once per attack.
+winning it paid, going to it pays what leaving it costs, and a shot on target pays once per attack.
 """
 
 from __future__ import annotations
@@ -24,6 +24,9 @@ class RewardWeights:
     ball_forward: float = 0.01  # per pitch unit towards their goal; negative going back
     possession: float = 0.5  # won; the same is taken away when it is lost
     shot_on_target: float = 1.0
+    # Per pitch unit our nearest man gets closer to the ball; the same is taken
+    # away as the ball leaves him. Off in a match, on in lesson 1 (decision 0010).
+    near_ball: float = 0.0
     # Paul wants headed goals to earn more (27 Dec 2026); +2 is the plan. Off
     # until RAM shows who heads the ball: a player's state is not mapped yet.
     headed_goal_bonus: float = 0.0
@@ -31,6 +34,11 @@ class RewardWeights:
     def __post_init__(self) -> None:
         if self.headed_goal_bonus:
             raise NotImplementedError("headers are not mapped in RAM yet, so no bonus can be paid")
+
+
+def _gap(view: MatchView) -> float:
+    """Pitch units from the ball to our nearest man."""
+    return min(m.at.distance(view.ball) for m in view.us if not m.sent_off)
 
 
 @dataclass(frozen=True)
@@ -75,6 +83,8 @@ class RewardTracker:
             forward = now.ball.y - before.ball.y
             if forward:
                 parts["ball_forward"] = w.ball_forward * forward
+            if w.near_ball and (closer := _gap(before) - _gap(now)):
+                parts["near_ball"] = w.near_ball * closer
             if not self._shot_paid and self._ours and self._on_target(before, now):
                 self._shot_paid = True
                 parts["shot_on_target"] = w.shot_on_target

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 import numpy as np
@@ -46,6 +46,9 @@ class FakeStepper:
         self.row, self.steps = dict(self.start), 0
         self.frame += 2
         return Sample(self.frame, dict(self.row))
+
+    def write_words(self, words: Mapping[int, int]) -> None:
+        raise AssertionError("a match must not be tampered with")
 
     def is_running(self) -> bool:
         return True

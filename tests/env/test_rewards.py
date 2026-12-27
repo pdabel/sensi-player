@@ -5,6 +5,7 @@ from dataclasses import replace
 
 import pytest
 
+from sensi_player.env.lessons import EMPTY_GOAL
 from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder
 from sensi_player.game.ram_map import load_ram_map
@@ -88,3 +89,19 @@ def test_header_bonus_cannot_be_switched_on_yet() -> None:
     assert RewardWeights().headed_goal_bonus == 0
     with pytest.raises(NotImplementedError):
         RewardWeights(headed_goal_bonus=2)
+
+
+def test_going_to_the_ball_pays_only_when_asked_and_cancels_out(play: MatchView) -> None:
+    far = replace(play, ball=Point(0, -300))
+    near = later(far, 0, -300, us=tuple(replace(m, at=Point(0, -290)) for m in play.us))
+    assert "near_ball" not in RewardTracker().score(far, near)
+    tracker = RewardTracker(RewardWeights(near_ball=0.005))
+    there = tracker.score(far, near)["near_ball"]
+    back = tracker.score(near, later(near, 0, -300, us=far.us))["near_ball"]
+    assert there > 0 and there + back == pytest.approx(0)
+
+
+def test_kicking_ahead_still_pays_in_lesson_1(play: MatchView) -> None:
+    """If leaving the man behind cost more than going forward pays, it would never shoot."""
+    weights = EMPTY_GOAL.weights
+    assert weights.near_ball < weights.ball_forward
