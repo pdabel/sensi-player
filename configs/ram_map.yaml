@@ -66,6 +66,7 @@ match:
   # 1 from the foul until the card has been shown, while the camera leaves the
   # ball; booked_player_ptr then points at the booked player's record.
   booking_active:    {addr: 0xC0FA80, type: u16, verified: false}
+  card_shown:        {addr: 0xC0FA84, type: u16, verified: false, note: "while booking_active: 1 yellow, 3 seen once for a second booking"}
   booked_player_ptr: {addr: 0xC0FA86, type: u32, verified: false}
   # Game minutes as two decimal digits, one per byte: $C0B97A tens, $C0B97B
   # units (so the word reads $0405 at 45). Found by find_clock.py, 19 Dec 2026:
@@ -102,7 +103,7 @@ players:
     x_frac: {offset: 26, type: u16}
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
-    cards:  {offset: 96, type: u16, verified: true, note: "0 none, 1 yellow; red not seen yet (docs/ram_notes.md, 27 Dec 2026)"}
+    cards:  {offset: 96, type: u16, verified: true, note: "0 none, 1 yellow, 2 after a second booking, not yet checked on screen (docs/ram_notes.md, 27 Dec 2026)"}
   per_player: [number, x, y, cards]   # logged for each of the 22 records as playerNN.<field>
   pointed:             # records found through a long pointer, same layout
     carrier: 0xC0F8C0  # match.ball_carrier_ptr; during phase 102 the restart taker

@@ -278,3 +278,10 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   ball, so fouls away from the ball do not explain why there is no red. None of the
   nine penalties drew a card, though three had no outfield defender goal-side
   of the ball. No last-man foul outside the area is on record yet.
+- `runs/fouls/20261227-113627/`, 27 Dec 2026, the rest of the run (3 matches,
+  30 fouls, 7 bookings). **A second booking** at 90' in the second match: the
+  bot's #7, booked at 11', went 1 -> 2 at +96, and `$C0FA84`, which is 1 for
+  every other booking, was 3. By the rules that is a sending-off, but the bot
+  took the stoppage for full time (fixed since) and restarted before it could
+  be seen. `foul023.uss` holds the moment; not yet checked on screen.
+  A straight red has still not come up.
