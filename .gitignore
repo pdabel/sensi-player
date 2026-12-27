@@ -15,6 +15,8 @@ states/*
 # Training output
 runs/*
 !runs/.gitkeep
+# Trained bots are GitHub releases (docs/training.md)
+*.npz
 
 # Python
 __pycache__/

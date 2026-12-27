@@ -35,3 +35,20 @@ checks that what it learned carries over.
 - `--run other-name` starts afresh and keeps the old run.
 - `progress.csv` has the numbers during training, between snapshots.
 - `--toy` runs all of this on a crude stand-in pitch, without FS-UAE.
+
+## Keeping the finished bot
+
+Each lesson's finished bot is a [GitHub release](https://github.com/pdabel/sensi-player/releases)
+with a tag, `lesson-1` and so on. Snapshots never go in git: it keeps every
+version for ever. Download the file from its release, then watch it:
+
+    python scripts/watch_bot.py --fs-uae ~/fs-uae/fs-uae --save lesson1.npz
+
+or start a new run with what it can do, with `scripts/train.py --begin-with lesson1.npz`.
+
+To release one, copy the best snapshot out under the lesson's name, and tag the
+commit on `main` that trained it, because a bot only works with code that shows it the
+same inputs. Say in the notes how it scored:
+
+    cp runs/train/lesson1/snapshots/0008.npz lesson1.npz
+    gh release create lesson-1 lesson1.npz --target <commit> --title "Lesson 1: ..." --notes "..."
