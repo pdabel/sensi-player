@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+
+from sensi_player.bridge.client import Sample
+from sensi_player.env.sensi_env import SensiEnv
+from sensi_player.game.ram_map import load_ram_map
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 
@@ -39,3 +44,42 @@ def test_modes_differ_only_in_timing() -> None:
 def test_says_how_to_make_a_missing_state(tmp_path: Path) -> None:
     with pytest.raises(SystemExit, match=r"save_state\.py"):
         st.main(["--state", str(tmp_path / "none.uss")])
+
+
+def test_a_named_timing_is_a_mode() -> None:
+    args = st.parse_args(["--timing", "mem=cycle_exact memory", "--modes", "mem"])
+    assert st.launch_config(args, "mem", "n").step_config == "cycle_exact memory"
+    with pytest.raises(SystemExit):
+        st.parse_args(["--modes", "nope"])
+
+
+def test_first_difference() -> None:
+    assert st.first_difference([1, 2, 3], [1, 2, 4]) == 2
+    assert st.first_difference([1, 2], [1, 2, 3]) is None
+
+
+class Kickoff:
+    """Stands at the kick-off for ever, or lets the ball run once play starts."""
+
+    def __init__(self, row: dict[str, int], starts: bool) -> None:
+        self.row, self.starts, self.frame = dict(row), starts, 0
+
+    def step(self, stick: object, frames: int) -> Sample:
+        self.frame += frames
+        if self.starts:
+            self.row["match.phase"] = 100
+            self.row["ball.x"] += 1
+        return Sample(self.frame, dict(self.row))
+
+    def load_state(self, path: Path) -> Sample:
+        return Sample(self.frame, dict(self.row))
+
+    def close(self) -> None: ...
+
+
+@pytest.mark.parametrize("starts", [True, False])
+def test_play_check_tells_a_match_from_a_stuck_kick_off(
+    match_row: Callable[..., dict[str, int]], starts: bool
+) -> None:
+    env = SensiEnv(lambda: Kickoff(match_row(), starts), [Path("k.uss")], load_ram_map())
+    assert st.play_check(env, steps=30)["plays"] is starts

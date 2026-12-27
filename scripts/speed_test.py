@@ -11,8 +11,14 @@ about five minutes. Leave the machine alone meanwhile. It measures:
    emulators at once, playing random moves, in fast and in exact timing;
 3. whether Gymnasium's own environment checker accepts ``SensiEnv``.
 
-Fast timing turns off cycle-exact emulation of the A500 and draws one frame in
-twenty. Results are printed and saved to runs/speed/<time>.json. The time to
+Before timing a mode it plays 600 random moves from the same seed and checks
+that the match gets going: a mode in which nobody kicks off is fast for nothing
+(that happened with fast timing, 27 Dec 2026). Fast timing turns off cycle-exact
+emulation of the A500. To try other UAE options, name them:
+
+    python scripts/speed_test.py --timing "a=cycle_exact memory" --modes a --instances 1
+
+Results are printed and saved to runs/speed/<time>.json. The time to
 train is the game's share only: the learner's own work comes on top.
 """
 
@@ -44,11 +50,13 @@ from sensi_player.bridge.watch import WatchEntry, write_watch
 from sensi_player.env.sensi_env import EnvConfig, SensiEnv, make_env
 from sensi_player.game.match_view import view_fields
 from sensi_player.game.ram_map import load_ram_map
+from sensi_player.game.restarts import PLAY_PHASE
 
 PAL_HZ = 50
 BRIDGE_LUA = REPO_ROOT / "emulator" / "sensi_bridge.lua"
 OUT_DIR = REPO_ROOT / "runs" / "speed"
 TRAINING_DECISIONS = (10_000_000, 50_000_000)  # the design doc's guess for a competent player
+PLAY_STEPS = 600  # 48 s of game time; in exact timing the ball is long in play by then
 TIMING = {"fast": FAST_CONFIG, "exact": "cycle_exact true gfx_framerate 1"}
 QUIET = {"lua_shell": "0", "warp_mode": "1", "console_debugger": "0"}
 
@@ -60,12 +68,26 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--state", default="kickoff", help="save state to start every episode from")
     p.add_argument("--instances", type=int, nargs="+", default=[1, 2, 4, 8])
     p.add_argument("--seconds", type=float, default=20.0, help="how long to time each setting")
-    p.add_argument("--modes", nargs="+", choices=["fast", "exact"], default=["fast", "exact"])
+    p.add_argument("--modes", nargs="+", default=["exact", "fast"])
+    p.add_argument(
+        "--timing",
+        action="append",
+        default=[],
+        metavar="NAME=OPTIONS",
+        help="another mode: UAE options as 'name value name value'; may be repeated",
+    )
     p.add_argument("--show", action="store_true", help="show the emulator windows")
     p.add_argument("--skip-shell", action="store_true", help="leave out the Lua shell link")
     p.add_argument("--skip-check", action="store_true", help="leave out the environment checker")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    args.timings = dict(TIMING)
+    for text in args.timing:
+        name, _, options = text.partition("=")
+        args.timings[name] = options
+    if unknown := [m for m in args.modes if m not in args.timings]:
+        p.error(f"unknown modes: {', '.join(unknown)}")
+    return args
 
 
 def launch_config(args: argparse.Namespace, mode: str, name: str) -> LaunchConfig:
@@ -80,7 +102,7 @@ def launch_config(args: argparse.Namespace, mode: str, name: str) -> LaunchConfi
             **QUIET,
             "window_hidden": "0" if args.show else "1",
         },
-        step_config=TIMING[mode],
+        step_config=args.timings[mode],
     )
 
 
@@ -160,38 +182,37 @@ def time_envs(
         envs.close()
 
 
-def same_match(envs: dict[str, SensiEnv], steps: int = 750) -> dict[str, Any]:
-    """Play the same idle minute of real time in each timing mode, to see if they agree.
+def play_check(env: SensiEnv, steps: int = PLAY_STEPS) -> dict[str, Any]:
+    """Random moves from a fixed seed: does a match get going, and which one?
 
-    With nobody on the stick, the ball and the clock should do the same in
-    both. A difference does not make fast mode wrong for training, but it says
-    how far to trust it.
+    ``ball`` lists where the ball was, so two timing modes can be compared.
     """
-    out: dict[str, Any] = {}
-    for mode, env in envs.items():
-        env.reset(seed=1)
-        ball: list[tuple[float, float]] = []
-        for _ in range(steps):
-            _, _, done, _, _ = env.step(0)  # type: ignore[arg-type]
-            assert env.view is not None
-            ball.append((env.view.ball.x, env.view.ball.y))
-            if done:
-                break
-        assert env.view is not None
-        out[mode] = {
-            "minute": env.view.minute,
-            "score": [env.view.score_us, env.view.score_them],
-            "highest_step": len(ball),
-            "ball": ball,
-        }
-    if len(out) == 2:
-        a, b = (run.pop("ball") for run in out.values())
-        apart = next((i for i, (p, q) in enumerate(zip(a, b, strict=False)) if p != q), None)
-        out["first_difference_step"] = apart
-    else:
-        for run in out.values():
-            run.pop("ball")
-    return out
+    env.reset(seed=1)
+    env.action_space.seed(1)
+    ball: list[tuple[float, float]] = []
+    phases: set[int] = set()
+    for _ in range(steps):
+        _, _, terminated, truncated, info = env.step(env.action_space.sample())
+        if env.view is None:
+            raise RuntimeError(f"the emulator was lost: {info}")
+        ball.append((env.view.ball.x, env.view.ball.y))
+        phases.add(env.view.phase)
+        if terminated or truncated:
+            break
+    assert env.view is not None
+    return {
+        "plays": PLAY_PHASE in phases and len(set(ball)) > 10,
+        "steps": len(ball),
+        "minute": env.view.minute,
+        "score": [env.view.score_us, env.view.score_them],
+        "phases": sorted(phases),
+        "ball": ball,
+    }
+
+
+def first_difference(a: Sequence[object], b: Sequence[object]) -> int | None:
+    """The first step at which two runs differ, or None if one is the start of the other."""
+    return next((i for i, (p, q) in enumerate(zip(a, b, strict=False)) if p != q), None)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -205,6 +226,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "processor": platform.processor(),
         "cores": os.cpu_count(),
         "seconds": args.seconds,
+        "play": {},
         "env": [],
     }
     out = OUT_DIR / f"{time.strftime('%Y%m%d-%H%M%S')}.json"
@@ -225,7 +247,29 @@ def main(argv: Sequence[str] | None = None) -> int:
     def maker(mode: str, i: int) -> Callable[[], SensiEnv]:
         return partial(make_env, launch_config(args, mode, f"{mode}{i}"), [state], None, config)
 
+    reference: list[object] | None = None
+    checked = args.skip_check
     for mode in args.modes:
+        env = maker(mode, 0)()
+        try:
+            played = play_check(env)
+            if not checked and played["plays"]:
+                check_env(env, skip_render_check=True)
+                checked = True
+                results["env_checker"] = "passed"
+                print("Gymnasium's environment checker: passed")
+        finally:
+            env.close()
+        ball = played.pop("ball")
+        if reference is None:
+            reference = ball
+        else:
+            played["differs_from_first_mode_at_step"] = first_difference(reference, ball)
+        results["play"][mode] = {"options": args.timings[mode], **played}
+        out.write_text(json.dumps(results, indent=2))
+        print(f"{mode}: {'plays' if played['plays'] else 'STUCK, NOT TIMED'} {played}", flush=True)
+        if not played["plays"]:
+            continue
         for count in args.instances:
             timing = time_envs([maker(mode, i) for i in range(count)], args.seconds)
             results["env"].append({"mode": mode, "instances": count, **timing})
@@ -233,18 +277,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{mode:>5}, {count} at once: {rate}", flush=True)
             out.write_text(json.dumps(results, indent=2))
 
-    singles = {mode: maker(mode, 0)() for mode in args.modes}
-    try:
-        if len(singles) == 2:
-            results["same_match"] = same_match(singles)
-            print(f"Same idle match in both timings: {results['same_match']}")
-        if not args.skip_check:
-            check_env(singles[args.modes[0]], skip_render_check=True)
-            results["env_checker"] = "passed"
-            print("Gymnasium's environment checker: passed")
-    finally:
-        for env in singles.values():
-            env.close()
     out.write_text(json.dumps(results, indent=2))
     print(f"Saved {out}")
     return 0
