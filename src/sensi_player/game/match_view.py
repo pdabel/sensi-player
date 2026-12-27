@@ -109,6 +109,12 @@ def to_attack_frame(p: Point, side: str) -> Point:
     return Point(-dx, dy) if side == "a" else Point(dx, -dy)
 
 
+def from_attack_frame(p: Point, side: str) -> Point:
+    """The pitch position of a point in the attack frame; undoes ``to_attack_frame``."""
+    dx, dy = (-p.x, p.y) if side == "a" else (p.x, -p.y)
+    return Point(PITCH_CENTRE.x + dx, PITCH_CENTRE.y + dy)
+
+
 def _fixed(values: Mapping[str, int], name: str) -> float:
     return values[name] + (values[f"{name}_frac"] % 65536) / 65536
 
@@ -147,6 +153,12 @@ class ViewBuilder:
             restart=_restart(values, phase),
             restart_ours=_restart_ours(values, phase, side),
         )
+
+    def their_records(self, values: Mapping[str, int]) -> range:
+        """Where the other team's eleven are in the player table, keeper first."""
+        other = "b" if human_side(values) == "a" else "a"
+        first = self._first_record(values, other)
+        return range(first, first + PLAYERS_PER_TEAM)
 
     def _record(self, ptr: int) -> int | None:
         """Index 0..21 in the player table, or None for null or anything else."""

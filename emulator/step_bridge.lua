@@ -24,6 +24,7 @@
 --                      this script overwrites first, to see the restore happen
 --   C name value ...   set UAE options from the next frame, answer at once
 --   W path             save a state; it is written while the next frames run
+--   P addr value ...   write 16-bit words to RAM, answer at once (sensi.poke)
 --   F                  answer "ok <number>", a checksum of all RAM; the same
 --                      number some frames later means the machine is frozen
 --   Q                  close the emulator
@@ -117,6 +118,13 @@ function step.obey(line)
   if path then
     sensi.save_state(path)
     reply("ok")
+    return false
+  end
+  local words = string.match(line, "^P ([%d ]+)$")
+  if words then
+    local args = {}
+    for n in string.gmatch(words, "%d+") do args[#args + 1] = tonumber(n) end
+    reply("ok " .. sensi.poke(table.unpack(args)))
     return false
   end
   if line == "F" then

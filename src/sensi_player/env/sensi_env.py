@@ -11,7 +11,7 @@ Gymnasium's vector wrappers build a spare environment just to read its spaces.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,7 @@ from sensi_player.bridge.launcher import LaunchConfig
 from sensi_player.bridge.stepper import PipeStepper, Stepper, StepperError
 from sensi_player.bridge.watch import WatchEntry
 from sensi_player.env.actions import ACTION_COUNT, action_to_stick
+from sensi_player.env.clearing import Clearing
 from sensi_player.env.observation import LIMIT, OBSERVATION_SIZE, FloatArray, observe
 from sensi_player.env.rewards import RewardTracker, RewardWeights
 from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
@@ -50,6 +51,9 @@ class EnvConfig:
     max_steps: int = 3000  # 4 minutes of game time, longer than a half; then truncated
     jitter_frames: int = 50  # idle a random 0..N frames after a reset, so starts differ
     end_on_goal: bool = True
+    # The lessons' settings (env.lessons). They make it another game than a match.
+    clear_opponents: bool = False  # keep the other team, keeper too, off the pitch
+    end_when_out: bool = False  # the episode is over once play stops for any reason
     weights: RewardWeights = field(default_factory=RewardWeights)
 
 
@@ -73,11 +77,13 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._states = list(states)
         self._config = config or EnvConfig()
         self._views = ViewBuilder(ram_map)
+        self._clearing = Clearing(ram_map, self._views)
         self._stepper: Stepper | None = None
         self._rewards = RewardTracker(self._config.weights)
         self._view: MatchView | None = None
         self._steps = 0
         self._stopping = 0  # decisions in a row that read phase 101
+        self._values: Mapping[str, int] = {}  # the last sampled row
 
     @property
     def view(self) -> MatchView | None:
@@ -103,24 +109,43 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         before = self._view
         stick = action_to_stick(int(action), before.side)
         try:
+            if self._config.clear_opponents and before.in_play:
+                # Every time, because they run back as soon as they are let go.
+                self._stepper.write_words(self._clearing.words(self._values))
             sample = self._stepper.step(stick, self._config.frames_per_step)
         except StepperError as exc:
             # One dead emulator must not end days of training: cut the episode
             # short, and the next reset starts another.
             self.close()
-            return observe(before), 0.0, False, True, {"emulator_lost": str(exc)}
+            return (
+                observe(before),
+                0.0,
+                False,
+                True,
+                {
+                    "emulator_lost": str(exc),
+                    "outcome": "lost",
+                    "steps": self._steps,
+                },
+            )
         now = self._look(sample)
         parts = self._rewards.score(before, now)
         self._view = now
         self._steps += 1
         goal = "goal" in parts or "conceded" in parts
-        terminated = (goal and self._config.end_on_goal) or self._half_over(before, now)
+        # The score changes on the very frame play stops, so a goal is never missed.
+        out = self._config.end_when_out and before.in_play and not now.in_play
+        half_over = self._half_over(before, now)
+        terminated = (goal and self._config.end_on_goal) or out or half_over
         truncated = not terminated and self._steps >= self._config.max_steps
         info = {
             "score": (now.score_us, now.score_them),
             "minute": now.minute,
             "rewards": parts,
         }
+        if terminated or truncated:
+            info["steps"] = self._steps
+            info["outcome"] = _outcome(parts, half_over, truncated)
         return observe(now, before), float(sum(parts.values())), terminated, truncated, info
 
     def close(self) -> None:
@@ -148,12 +173,24 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         raise AssertionError("unreachable")
 
     def _look(self, sample: Sample) -> MatchView:
+        self._values = sample.values
         return self._views.build(sample.frame, sample.values)
 
     def _half_over(self, before: MatchView, now: MatchView) -> bool:
         self._stopping = self._stopping + 1 if now.phase == STOPPING_PHASE else 0
         waited = self._stopping >= HALF_OVER_DECISIONS and now.minute in HALF_ENDS
         return waited or before.side != now.side
+
+
+def _outcome(parts: Mapping[str, float], half_over: bool, truncated: bool) -> str:
+    """Why an episode ended, in one word, for the training log."""
+    if "goal" in parts:
+        return "goal"
+    if "conceded" in parts:
+        return "conceded"
+    if half_over:
+        return "half"
+    return "time" if truncated else "out"
 
 
 def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
