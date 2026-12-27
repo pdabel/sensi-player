@@ -90,4 +90,5 @@ class Policy:
         return actions, logp[np.arange(len(actions)), actions]
 
     def best(self, obs: Array) -> IntArray:
-        return np.argmax(self.actor.forward(obs)[0], axis=1)
+        out: IntArray = np.argmax(self.actor.forward(obs)[0], axis=1)
+        return out
