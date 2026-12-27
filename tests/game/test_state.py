@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from sensi_player.game.restarts import RestartKind
 from sensi_player.game.state import GameState, Point, build_state, game_minute
 
 BASE = 0xC1BEE2
@@ -66,3 +67,26 @@ def test_minute_from_clock_digits() -> None:
     assert s.minute == 45
     assert build_state(7, values(), "a", BASE, SIZE).minute is None
     assert game_minute({"match.clock_tens": 9, "match.clock_units": 0}) == 90
+
+
+def test_restart_kind_and_taker_while_play_is_stopped() -> None:
+    assert build_state(7, values(), "a", BASE, SIZE).restart is None
+    out = build_state(7, values(**{"match.phase": 19}), "a", BASE, SIZE)
+    assert out.restart is RestartKind.THROW_IN
+    assert out.restart_ours is None
+    assert not out.restart_ready
+    ready = values(
+        **{
+            "match.phase": 102,
+            "match.restart_code": 2,
+            "match.team_in_possession_ptr": 0xA0,
+            "team_a.opposing_team_ptr": 0xB0,
+            "team_b.opposing_team_ptr": 0xA0,
+            "team_b.ctrl_x": 300,
+            "team_b.ctrl_y": 500,
+        }
+    )
+    s = build_state(7, ready, "a", BASE, SIZE)
+    assert (s.restart, s.restart_ours, s.restart_ready) == (RestartKind.GOAL_KICK, True, True)
+    assert build_state(7, ready, "b", BASE, SIZE).restart_ours is False
+    assert build_state(7, values(**{"match.phase": 101}), "a", BASE, SIZE).restart is None

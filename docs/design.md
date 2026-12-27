@@ -139,6 +139,13 @@ During training, resample the vector every 10 to 30 seconds of game time and pay
 
 Use a fast, cheap model for the loop, such as Claude Haiku 5.5, and a larger one for post-match review. A 90-minute match at one decision every 8 seconds is about 700 calls **(guess at 8 s)**. Run the emulator in real time or paused-per-decision when the agent is in the loop, since warp mode would outrun it.
 
+**Keeping it fun** (milestone 6). Against a person, the agent aims for a close, fair match that the player can learn to beat, not the biggest win. A bot that has mastered someone's style and beats them easily stops being fun.
+
+- **Human limits.** The policy plays with a human-like reaction delay, a cap on how often the stick changes, and a little aiming noise, so it wins through better play rather than inhuman reflexes.
+- **An edge setting.** Add an "edge" dimension to the tactic vector: how hard to press, how much risk to take on the ball. The agent lowers it when the bot leads by two or more and raises it when behind, so most matches end close.
+- **Exploit slowly.** The agent notes the opponent's habits over a match or two and leans on one at a time, so the player has time to notice it and change.
+- **A learnable weakness.** The bot keeps one habit the player can learn to punish, and the agent swaps it for another now and then, so there is always something to work out.
+
 ## Suggested repository layout
 
 The layout below fits [pdabel/sensi-player](https://github.com/pdabel/sensi-player), which today holds a README and an Apache-2.0 LICENSE. It is one Python repository with the emulator bridge, environment, training and agent as separate packages, so each can be tested alone. Game images, Kickstart ROMs and save states stay out of git.
