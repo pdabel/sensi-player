@@ -210,14 +210,20 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | --- | --- | --- | --- |
   | 15 | A #5 (`probe_m5`) | (561, 73) | left, back |
   | 16 | B (27 Dec, twice) | (49, 423), (49, 394) | left, middle |
-  | 17 | the computer (Paul, 27 Dec, a later match) | bottom right on screen | left, forward if A |
+  | 17 | A, the computer (27 Dec, second match, twice) | (558, 603), (558, 670) | left, forward |
+  | 16 | A (27 Dec, second match) | (558, 419) | left, middle |
+  | 19 | A (27 Dec, second match) | (49, 342) | right, middle |
+  | 16 | B (27 Dec, second match) | (49, 380) | left, middle |
   | 18 | B (27 Dec, twice) | (558, 668), (558, 526) | right, back |
   | 18 | bot, probably A (`chaser_idle`) | (49, 229) | right, back |
   | 19 | B (27 Dec) | (558, 417) | right, middle |
   | 19 | bot, probably A (`chaser_idle`, three times) | (49, 284..441) | right, middle |
   | 19 | B (`chaser_idle3`, three times) | (558, 444..447) | right, middle |
 
-  The 17 needs the computer to have been block A, which Paul's
-  log for that match would confirm. A recollection of the sequel's state
+  Paul's second 27 Dec match (`runs/restarts.csv`, 30 restarts) confirms
+  it: the computer was block A in the second half, attacking the bottom
+  goal, and both its 17s were on its left (high x) in its forward third.
+  Its goal kicks and corners in that match also fit the left/right rule for
+  codes 1/2 and 4/5. A recollection of the sequel's state
   list (15-17 right, 18-20 left, forward to back) had the pattern but the
   sides and order the other way round; the table above follows the data.
