@@ -20,7 +20,10 @@ from dataclasses import dataclass, field, replace
 
 from sensi_player.bots.ball_chaser import BallChaser, stick_towards
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
+from sensi_player.game.restarts import RestartKind
 from sensi_player.game.state import GameState, Point
+
+LONG_KICKS = (RestartKind.GOAL_KICK, RestartKind.KEEPER_BALL)
 
 
 @dataclass(frozen=True)
@@ -32,6 +35,7 @@ class FoulerConfig:
     recover_frames: int = 45  # from one slide to the next: he has to get up first
     patience_frames: int = 100  # near him this long without a slide: slide from any side
     hold_frames: int = 150  # wait this long with the ball for someone to take it off us
+    long_kick_frames: int = 25  # fire held this long on our keeper's kicks
     deadzone: float = 4.0
     carry_radius: float = 16.0  # the ball this close to a man counts as at his feet
     last_man: bool = False
@@ -51,11 +55,21 @@ class Fouler:
     _slide_stick: Joystick = NEUTRAL
     _near_since: int | None = None
     _held_since: int | None = None
+    _kick_since: int | None = None
+    _kick_stick: Joystick = NEUTRAL
 
     def decide(self, state: GameState) -> Joystick:
         if state.me is None or not state.in_play:
             self._slide_start = self._near_since = self._held_since = None
+            if state.me is not None and state.restart_ready and state.restart in LONG_KICKS:
+                return self._kick_long(state, state.me)
+            self._kick_since = None
             return self._chaser.decide(state)
+        if self._kick_since is not None:
+            # The ball counts as in play as soon as he touches it; keep fire down for power.
+            if self._kick_phase(state) < self.config.long_kick_frames:
+                return self._kick_stick
+            self._kick_since = None
         since_slide = None if self._slide_start is None else state.frame - self._slide_start
         if since_slide is not None and since_slide < self.config.fire_frames:
             return self._slide_stick
@@ -109,6 +123,26 @@ class Fouler:
         reach = 0.8 * self.config.slide_range / d
         away = man.minus(ball)
         return Point(man.x + away.x * reach, man.y + away.y * reach)
+
+    def _kick_long(self, state: GameState, me: Point) -> Joystick:
+        """Hoof our keeper's kick upfield, so attacks start far out with room behind our defence.
+
+        Paul's tip for getting attackers clear of all but the last man. The
+        press repeats, because the game ignores fire until he is ready.
+        """
+        if me.distance(state.ball) >= 2 * self.config.carry_radius:
+            self._kick_since = None
+            return NEUTRAL
+        if self._kick_since is None:
+            self._kick_since = state.frame
+        aim = self._towards(me, state.attack_goal)
+        self._kick_stick = replace(aim, fire=True)
+        return self._kick_stick if self._kick_phase(state) < self.config.long_kick_frames else aim
+
+    def _kick_phase(self, state: GameState) -> int:
+        """Frames into the current press-and-release cycle."""
+        assert self._kick_since is not None
+        return (state.frame - self._kick_since) % (2 * self.config.long_kick_frames)
 
     def _give_away(self, state: GameState, me: Point) -> Joystick:
         """Stand still so they come for the ball; kick it upfield if nobody does."""

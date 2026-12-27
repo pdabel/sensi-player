@@ -4,6 +4,7 @@ from dataclasses import replace
 
 from sensi_player.bots.fouler import Fouler, FoulerConfig
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
+from sensi_player.game.restarts import RestartKind
 from sensi_player.game.state import GameState, Point
 
 # Their man at (300, 400) runs down the pitch with the ball just ahead of him.
@@ -68,6 +69,27 @@ def test_a_stoppage_ends_the_slide_and_takes_our_restarts() -> None:
 def test_chases_the_ball_when_opponents_are_not_sampled() -> None:
     assert Fouler().decide(replace(BASE, opponents=())) == Joystick(down=True)
     assert Fouler().decide(replace(BASE, me=None, my_record=None)) == NEUTRAL
+
+
+def test_holds_fire_through_our_goal_kick_even_once_the_ball_is_in_play() -> None:
+    bot = Fouler(FoulerConfig(long_kick_frames=25))
+    kick = replace(
+        BASE,
+        phase=102,
+        restart=RestartKind.GOAL_KICK,
+        me=Point(300, 60),
+        ball=Point(300, 66),
+        frame=1010,
+    )
+    assert bot.decide(kick) == SLIDE
+    assert bot.decide(replace(kick, frame=1034)) == SLIDE
+    assert bot.decide(replace(kick, frame=1036)) == Joystick(down=True)
+    assert bot.decide(replace(kick, frame=1060)) == SLIDE
+    kicked = replace(BASE, me=Point(300, 60), ball=Point(300, 350))
+    assert bot.decide(replace(kicked, frame=1070)) == SLIDE
+    assert bot.decide(replace(kicked, frame=1086)) == Joystick(down=True)
+    # Theirs: our man is nowhere near the ball.
+    assert bot.decide(replace(kick, me=Point(300, 300), frame=1200)) == NEUTRAL
 
 
 def test_does_not_slide_while_the_ball_is_loose() -> None:
