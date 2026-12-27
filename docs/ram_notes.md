@@ -82,7 +82,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   record logged word by word through `$C0F8C0`:
   - The carrier's record holds the shirt number at +2, a pointer (probably
     animation) at +12, pitch x at +24 (16.16 with +26) and pitch y at +28
-    (16.16 with +30), with integer copies at +52/+54. Kick-off carrier:
+    (16.16 with +30), with what looked like integer copies at +52/+54 (really his
+    target, see 27 Dec 2026). Kick-off carrier:
     number 11 at (305, 368).
   - The `$C0EF84` block is the **camera**, not the ball: x stays in 16..253
     and y in 9..449 (clamped for long stretches while play went on), and it
@@ -357,3 +358,20 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   45..54%), but the matches are not the same move for move.
 - `$C0EF68` (fire counter) and `$C0EF6A` (direction) stayed at 0 and 7 whatever
   the stick did, in the same tests: those two map entries look wrong.
+- **Men who jump off the pitch**, 27 Dec 2026, player records dumped frame by frame on
+  Paul's Mac (from RAM only, not checked on screen):
+  - `+6` state: high byte 1 = down after a slide, low byte a countdown. `+36`
+    direction 0..7. `+38` speed, 1024 a normal run. `+40`, `+44` step per tick in x and
+    y (16.16). `+52`, `+54` target x and y, equal to the position only for a man
+    standing on it.
+  - A slide sets a target about 1000 units ahead, and the man keeps it while he lies
+    still. If he is sent to the ball on the frame he gets up, his speed goes from 0
+    to -32 (ours) or -4 (theirs) and he lands on that target in one frame. For
+    example (362, 180) to (1313, -771), then he walks back.
+  - Seen 20 times in 1052 slides with 5 or 1 opponents, never in 283 slides with
+    11, but one of 100 moments saved from normal matches had such a man too.
+  - Writing his own position to `+52`/`+54` while he lies there stopped it: none in 60 tries.
+- **Restarts that hang**, same session: twice in 90 tries phase 102 went back to the reason
+  code when the bot moved the stick, and stayed there. No stick, up and down did
+  nothing for 400 frames; left and right flipped between the two; fire got play going
+  after 152 and 200 frames. Perhaps the substitutes' bench; not seen on screen.

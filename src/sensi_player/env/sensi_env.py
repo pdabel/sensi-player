@@ -20,7 +20,7 @@ import gymnasium as gym
 import numpy as np
 
 from sensi_player.bridge.client import Sample
-from sensi_player.bridge.joystick import NEUTRAL
+from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.launcher import LaunchConfig
 from sensi_player.bridge.stepper import PipeStepper, Stepper, StepperError
 from sensi_player.bridge.watch import WatchEntry
@@ -29,7 +29,14 @@ from sensi_player.env.clearing import Clearing
 from sensi_player.env.observation import LIMIT, OBSERVATION_SIZE, FloatArray, observe
 from sensi_player.env.passes import PassCounter
 from sensi_player.env.rewards import RewardTracker, RewardWeights
-from sensi_player.game.match_view import MatchView, ViewBuilder, view_fields
+from sensi_player.env.slides import SlideMender, slide_fields
+from sensi_player.game.match_view import (
+    HALF_LENGTH,
+    HALF_WIDTH,
+    MatchView,
+    ViewBuilder,
+    view_fields,
+)
 from sensi_player.game.ram_map import RamMap, load_ram_map
 from sensi_player.game.restarts import PLAY_PHASE, READY_PHASE, STOPPING_PHASE
 from sensi_player.game.state import PLAYERS_PER_TEAM
@@ -43,10 +50,16 @@ HALF_OVER_DECISIONS = 3
 # The patched FS-UAE now and then crashes while it loads its Lua script (2 of 8
 # started together on Paul's Mac, 27 Dec 2026), so a failed start gets more tries.
 START_ATTEMPTS = 4
+FIRE = Joystick(fire=True)
 SKIP_FRAMES = 10  # at a time, while men walk to a restart
+# Now and then a move just before a restart makes the game wait for fire (the bench,
+# perhaps): the restart was ready and is suddenly being set up again.
+PATIENCE = 600  # frames of a stoppage before trying fire; nearly all are over by then
+PATIENCE_READY = 50  # if the restart had been ready already
 LONGEST_SKIP = 1500  # frames, 30 s; the longest stoppage on record took about 600
 # The game plays on through the 90th minute, so the clock alone does not end a
 # match. These are fouling_bot.py's signs of the final whistle, in frames.
+LOST = 60.0  # pitch units outside the lines
 WHISTLE_STOPPING = 50  # phase 101 this long
 WHISTLE_STOPPED = 400  # any stoppage this long after 90'
 
@@ -63,6 +76,8 @@ class EnvConfig:
     # How many of the other team are on the pitch, keeper first, drawn from these
     # for each try. The rest are kept beside it (decision 0010).
     opponents: tuple[int, ...] = (PLAYERS_PER_TEAM,)
+    # Keep men who get up from a slide from jumping off the pitch (env.slides).
+    mend_slides: bool = False
     end_when_out: bool = False  # the episode is over once play stops for any reason
     # Let the men walk to a restart without asking the policy, whose stick does
     # nothing meanwhile. About half of a match is spent like that.
@@ -92,6 +107,7 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._config = config or EnvConfig()
         self._views = ViewBuilder(ram_map)
         self._clearing = Clearing(ram_map, self._views)
+        self._slides = SlideMender(ram_map)
         self._choices = self._config.opponents
         self._opponents = PLAYERS_PER_TEAM  # in this try
         self._stepper: Stepper | None = None
@@ -139,13 +155,14 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         before = self._view
         stick = action_to_stick(int(action), before.side)
         try:
-            if self._opponents < PLAYERS_PER_TEAM and before.in_play:
-                # Every time, because they run back as soon as they are let go.
-                self._stepper.write_words(self._clearing.words(self._values, self._opponents))
+            if before.in_play and (words := self._lesson_writes()):
+                self._stepper.write_words(words)
             sample = self._stepper.step(stick, self._config.frames_per_step)
             stuck = False
             if self._config.skip_stoppages:
-                sample, stuck = self._skip_stoppage(self._stepper, sample)
+                sample, stuck = self._skip_stoppage(
+                    self._stepper, sample, before.phase == READY_PHASE
+                )
         except StepperError as exc:
             # One dead emulator must not end days of training: cut the episode
             # short, and the next reset starts another.
@@ -199,17 +216,29 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self._stepper.save_state(path)
 
     def is_good_start(self, path: Path) -> bool:
-        """Whether a save state comes back running and in open play. Loses the match."""
+        """Whether a save state comes back running, in open play and with all its men.
+
+        Loses the match.
+        """
         if self._stepper is None:
             raise RuntimeError("call reset() before is_good_start()")
-        in_play = self._look(self._stepper.load_state(path)).in_play
-        return in_play and self._stepper.is_running()
+        view = self._look(self._stepper.load_state(path))
+        return view.in_play and not _anyone_lost(view) and self._stepper.is_running()
 
     def close(self) -> None:
         if self._stepper is not None:
             self._stepper.close()
             self._stepper = None
         self._view = None
+
+    def _lesson_writes(self) -> dict[int, int]:
+        words: dict[int, int] = {}
+        if self._opponents < PLAYERS_PER_TEAM:
+            # Every time, because they run back as soon as they are let go.
+            words |= self._clearing.words(self._values, self._opponents)
+        if self._config.mend_slides:
+            words |= self._slides.words(self._values)
+        return words
 
     def _start_match(self, state: Path, idle: int) -> Sample:
         """Restore ``state`` and wait ``idle`` frames, in a new emulator if need be."""
@@ -242,13 +271,19 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
                 self._view, frame=sample.frame, phase=sample.values["match.phase"], restart=None
             )
 
-    def _skip_stoppage(self, stepper: Stepper, sample: Sample) -> tuple[Sample, bool]:
+    def _skip_stoppage(
+        self, stepper: Stepper, sample: Sample, was_ready: bool
+    ) -> tuple[Sample, bool]:
         """The match once the men are ready, and whether they never got there."""
         start = sample
+        patience = PATIENCE_READY if was_ready else PATIENCE
         while sample.values["match.phase"] not in (PLAY_PHASE, READY_PHASE, STOPPING_PHASE):
-            if sample.frame - start.frame >= LONGEST_SKIP:
+            waited = sample.frame - start.frame
+            if waited >= LONGEST_SKIP:
                 return sample, True
-            sample = stepper.step(NEUTRAL, SKIP_FRAMES)
+            # Pressed and let go in turn: the game reacts to the press.
+            press = waited >= patience and waited // SKIP_FRAMES % 2 == 0
+            sample = stepper.step(FIRE if press else NEUTRAL, SKIP_FRAMES)
         return sample, False
 
     def _match_over(self, now: MatchView) -> bool:
@@ -277,6 +312,15 @@ def _outcome(parts: Mapping[str, float], half_over: bool, truncated: bool) -> st
     return "time" if truncated else "out"
 
 
+def _anyone_lost(view: MatchView) -> bool:
+    """Whether a man is far off the pitch (env.slides), so play would wait for him."""
+    return any(
+        abs(m.at.x) > HALF_WIDTH + LOST or abs(m.at.y) > HALF_LENGTH + LOST
+        for m in (*view.us, *view.them)
+        if not m.sent_off
+    )
+
+
 def _result(view: MatchView) -> str:
     if view.score_us == view.score_them:
         return "draw"
@@ -284,7 +328,8 @@ def _result(view: MatchView) -> str:
 
 
 def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
-    return [WatchEntry(f.name, f.addr, f.type, f.ptr) for f in view_fields(ram_map)]
+    fields = view_fields(ram_map) + slide_fields(ram_map)
+    return [WatchEntry(f.name, f.addr, f.type, f.ptr) for f in fields]
 
 
 def make_env(

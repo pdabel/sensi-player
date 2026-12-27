@@ -107,14 +107,18 @@ players:
   verified: false
   fields:
     number: {offset: 2, type: u16, note: "shirt number, 1..11"}
+    state:  {offset: 6, type: u16, note: "high byte 1 = down after a slide; low byte counts down (docs/ram_notes.md, 27 Dec 2026)"}
     x:      {offset: 24, type: s16, note: "pitch x; 16.16 with x_frac"}
     x_frac: {offset: 26, type: u16}
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
     z:      {offset: 32, type: s16, note: "height above the pitch; 16.16 with z_frac (docs/ram_notes.md, 27 Dec 2026)"}
     z_frac: {offset: 34, type: u16}
+    speed:  {offset: 38, type: s16, note: "1024 is a normal run"}
+    target_x: {offset: 52, type: s16, note: "pitch x he is heading for"}
+    target_y: {offset: 54, type: s16}
     cards:  {offset: 96, type: s16, verified: true, note: "0 none, 1 yellow, 2 second yellow just given, -1 sent off (docs/ram_notes.md, 27 Dec 2026)"}
-  per_player: [number, x, y, cards]   # logged for each of the 22 records as playerNN.<field>
+  per_player: [number, state, x, y, speed, target_x, target_y, cards]   # logged for each of the 22 records as playerNN.<field>
   pointed:             # records found through a long pointer, same layout
     carrier: 0xC0F8C0  # match.ball_carrier_ptr; during phase 102 the restart taker
   objects:             # other records in the same table, same layout

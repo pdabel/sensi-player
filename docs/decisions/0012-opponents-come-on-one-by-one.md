@@ -30,3 +30,15 @@ With almost no goals there is nothing to learn scoring from.
 - Half in 100 is a guess. If it gets stuck at some number, that threshold and the
   length of a try are the first things to look at.
 - The exam does not change: whole matches against all eleven.
+
+## Later the same day
+
+- The first run crawled at 2 to 13 decisions a second for long spells. A restart can
+  hang until fire is pressed, and all copies wait for the one that hangs. The
+  environment now presses fire, as a player would, also in whole matches, and gives
+  up on a try after 30 s.
+- Men who get up from a slide sometimes jump far off the pitch (a bug in the game). In
+  the lessons, not in the exam, `env/slides.py` prevents it with a RAM write.
+- `progress.csv` counts completed forward passes. They earn nothing. If the bot
+  gets stuck against three or four men without passing, a small, temporary
+  reward for them is the next thing to try.

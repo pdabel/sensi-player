@@ -31,6 +31,7 @@ EMPTY_GOAL = EnvConfig(
     max_steps=500,
     opponents=(0,),
     end_when_out=True,
+    mend_slides=True,
     weights=RewardWeights(near_ball=0.005),
 )
 
@@ -41,6 +42,7 @@ COMPUTER = EnvConfig(
     max_steps=750,
     jitter_frames=10,
     skip_stoppages=True,
+    mend_slides=True,
     weights=RewardWeights(near_ball=0.005),
 )
 

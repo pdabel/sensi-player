@@ -15,6 +15,7 @@ from pathlib import Path
 
 from sensi_player.bridge.client import Sample
 from sensi_player.bridge.joystick import Joystick
+from sensi_player.env.slides import slide_fields
 from sensi_player.game.match_view import (
     GOAL_HALF_WIDTH,
     HALF_LENGTH,
@@ -44,8 +45,9 @@ class ToyMatch:
         assert ram_map.player_base is not None
         base, size = ram_map.player_base, ram_map.player_record_size
         self._records = [base + k * size for k in range(2 * PLAYERS_PER_TEAM)]
-        self._names = {f.addr: f.name for f in view_fields(ram_map) if f.ptr is None}
-        self._zero = {f.name: 0 for f in view_fields(ram_map)}
+        fields = view_fields(ram_map) + slide_fields(ram_map)
+        self._names = {f.addr: f.name for f in fields if f.ptr is None}
+        self._zero = {f.name: 0 for f in fields}
         self._frame = 0
         self._stopped = 0  # frames since play stopped
         self._kick_off()
