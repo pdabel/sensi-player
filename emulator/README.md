@@ -29,6 +29,13 @@ to this code only over a socket or the Lua shell.
    crashes at startup inside SDL's HIDAPI driver. Run it with
    `SDL_JOYSTICK_HIDAPI=0` (the Python launcher sets this for you).
 
+   With that setting macOS sticks go through SDL's GameController driver, which
+   reports up as a positive Y axis. FS-UAE's fallback mapping expects the
+   opposite, so a stick it does not know plays with up and down swapped. The
+   fix is a mapping file in `configs/controllers/`; the one for the Mayflash
+   F101 says how the numbers were worked out. To add a stick, start FS-UAE once
+   and take the file name from the `config name` lines in `fs-uae.log.txt`.
+
    The patch prints `lua: got line: ...` for every shell command, which buries
    our own output. Remove it before `make` (BSD sed on macOS; drop the `''`
    on Linux):
