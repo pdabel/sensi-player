@@ -10,7 +10,7 @@ therefore never decides when, inside a frame, input lands.
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,7 +18,8 @@ from sensi_player.bridge.joystick import NEUTRAL, Joystick
 from sensi_player.bridge.lua_shell import LuaShellError, ShellLike
 from sensi_player.bridge.watch import WatchEntry
 
-BRIDGE_LUA_VERSION = 3
+BRIDGE_LUA_VERSION = 4
+POKES_PER_LINE = 12  # a shell line holds at most 249 bytes
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,20 @@ class BridgeClient:
         if written != str(length):
             raise LuaShellError(f"dump wrote {written} bytes, expected {length}")
         return path
+
+    def write_words(self, words: Mapping[int, int]) -> None:
+        """Write 16-bit values to RAM addresses; negative values as two's complement.
+
+        This changes the running game, so it is for staging a situation to
+        test, never for playing (decision 0007).
+        """
+        items = [(addr, value % 65536) for addr, value in words.items()]
+        for i in range(0, len(items), POKES_PER_LINE):
+            chunk = items[i : i + POKES_PER_LINE]
+            args = ",".join(f"{addr},{value}" for addr, value in chunk)
+            written = self._eval(f"sensi.poke({args})")
+            if written != str(len(chunk)):
+                raise LuaShellError(f"poke wrote {written} words, expected {len(chunk)}")
 
     def save_state(self, path: Path) -> None:
         """Ask FS-UAE to write a save state to ``path``, replacing any old file.

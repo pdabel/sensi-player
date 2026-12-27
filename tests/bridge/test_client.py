@@ -135,3 +135,9 @@ def test_wait_frames_returns_once_enough_vsyncs_ran(
 ) -> None:
     lua_shell.execute("tick(3)")
     assert client.wait_frames(2, sleep=lambda s: lua_shell.execute("tick(1)")) == 5
+
+
+def test_write_words_in_lines_the_shell_accepts(client: BridgeClient, lua_shell: LuaShell) -> None:
+    client.write_words({0xC1BEE2 + 98 * k: -k for k in range(22)})
+    assert lua_shell.execute("=mem[0xC1BEE2]") == ["0"]
+    assert lua_shell.execute("=mem[0xC1BEE2 + 98 * 21]") == [str(65536 - 21)]

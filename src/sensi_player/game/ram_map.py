@@ -135,7 +135,8 @@ def _player_fields(data: dict[str, Any]) -> list[RamField]:
     def record(prefix: str, base: int, keys: list[str], ptr: int | None = None) -> None:
         for key in keys:
             entry = {**specs[key], "addr": base + int(specs[key]["offset"])}
-            out.append(_field(f"{prefix}{key}", entry, verified, ptr))
+            checked = bool(specs[key].get("verified", verified))
+            out.append(_field(f"{prefix}{key}", entry, checked, ptr))
 
     for name, addr in (players.get("objects") or {}).items():
         record(f"{name}.", int(addr), list(specs))

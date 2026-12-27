@@ -44,8 +44,9 @@ CHUNK_S = 1.0  # the bot plays in slices this long so goals show up within a sec
 FULL_TIME_MINUTE = 90
 # Paul, 19 Dec 2026: the clock shows 90 for a whole game minute of play
 # before the final whistle. So full time is the half-over phase after 90',
-# or play stopped for longer than a throw-in or goal kick takes.
-FULL_TIME_STOPPED_S = 8.0
+# or play stopped for longer than any restart takes. The slowest is a free
+# kick with a card: up to 10 s (docs/ram_notes.md, 27 Dec 2026).
+FULL_TIME_STOPPED_S = 15.0
 HALF_TIME_PHASE = 101  # seen with the clock held at 45 (docs/ram_notes.md, 19 Dec 2026)
 
 

@@ -65,7 +65,14 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     3: RestartCode(RestartKind.KEEPER_BALL, "keeper caught or picked up the ball"),
     4: RestartCode(RestartKind.CORNER, "from the left flag", "left"),
     5: RestartCode(RestartKind.CORNER, "from the right flag", "right"),
-    11: RestartCode(RestartKind.UNKNOWN, "seen once at 90', taken where play stopped; free kick?"),
+    # Free kicks near the goal attacked get their own codes; which spot gets which is open.
+    7: RestartCode(RestartKind.FREE_KICK, "foul near the goal attacked, twice with a yellow card"),
+    8: RestartCode(RestartKind.FREE_KICK, "foul 150 to 200 units from the goal attacked"),
+    10: RestartCode(
+        RestartKind.FREE_KICK, "foul about 190 units from the goal attacked, seen once"
+    ),
+    11: RestartCode(RestartKind.FREE_KICK, "foul near the goal attacked, on its right"),
+    12: RestartCode(RestartKind.FREE_KICK, "foul near the goal attacked, far to its right"),
     13: RestartCode(RestartKind.FREE_KICK, "foul; a yellow card shows as 13 too"),
     14: RestartCode(RestartKind.PENALTY, "Paul saw it on screen, 27 Dec 2026"),
     # Throw-ins: one code per touchline and third.
@@ -78,8 +85,8 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     24: RestartCode(RestartKind.UNKNOWN, "restart code only, with phase 101: end of half?"),
     26: RestartCode(RestartKind.UNKNOWN, "followed 24 after 200 frames, phase still 101"),
 }
-"""Cards have no code here yet: a carded foul reads 13 like any other
-(docs/ram_notes.md)."""
+"""Cards have no code here: a carded foul reads the same as any other. The
+booked player's record holds the card (playerNN.cards)."""
 
 
 def restart_kind(code: int) -> RestartKind:

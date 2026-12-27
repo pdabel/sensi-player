@@ -11,6 +11,7 @@ address when you flip `verified` to true.
 | `$C0B97B` | `match.clock_units` | as `$C0B97A`, same run and the same live check | 2026-12-19 |
 | `$C0F8DC` | `match.phase` | Paul played a match from `states/kickoff.uss` with `restart_log.py --phases` running: every restart it named (corners, goal kicks, fouls, throw-ins) matched the screen as far as he noticed, plus a penalty (14) and a throw-in (16) new to the table | 2026-12-27 |
 | `$C0F8DE` | `match.restart_code` | as `$C0F8DC`, same match; the printed kind comes from this field during 102 | 2026-12-27 |
+| player record `+$60` | `playerNN.cards` | one `fouling_bot.py` match (`runs/fouls/20261227-112103`): went 0 -> 1 for five different players at 11', 18', 27', 29' (the opposition's) and 38'; Paul listed yellow cards at the same five minutes, the 29' one for the opposition, all for different players, and no sending-off. -1 (sent off): the second yellow in `20261227-113627`, replayed by Paul, who saw the red card | 2026-12-27 |
 
 ## Observations, not yet verified
 
@@ -175,11 +176,10 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
 
-  Not found yet: yellow and red cards. The one carded foul
+  Yellow cards were found on 27 Dec (last entry below). The one carded foul
   on record (`probe_m3`, frame 583) shows only as code 13, the same as an
   uncarded foul, and none of the logged addresses changed for the card. No
-  red card is in any run. `restart_log.py --dump` saves RAM at
-  each stoppage so a run with fouls can be searched for card counters.
+  red card is in any run.
 - `runs/restarts.csv`, 27 Dec 2026: Paul's on-screen check, a whole match
   from `states/kickoff.uss` against the computer, 37 restarts. Team block
   B (the computer in the first half, `human_flag` 0) attacked the top goal
@@ -236,3 +236,94 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   predicted, and Paul confirmed the layout on screen. A recollection of the sequel's state
   list (15-17 right, 18-20 left, forward to back) had the pattern but the
   sides and order the other way round; the table above follows the data.
+- `runs/fouls/20261227-112103/`, 27 Dec 2026, one match of `fouling_bot.py`:
+  13 fouls. Paul watched and saw five yellow cards, all in the first half (the
+  minutes are in the table above), and three penalties in the second. **Yellow cards** are in the player table:
+  the word at +96 of a player's record goes 0 -> 1 when he is booked and stays
+  1 to the end of the match, half time included. By full time it was 1 for
+  exactly five players, one for each of the first five fouls (11', 18', 27',
+  29', 38'): the bot's #3, #9, #7 and #2 and the computer's #11. In two
+  earlier matches without cards (`runs/restarts/20261227-105550` and
+  `-110800`, 142 dumps) it is 0 throughout.
+  - The squad lists hold a copy: 20-byte entries, name first, card in the last
+    byte (the bot's #1 at `$C1F744`, the computer's at `$C1F8B6`).
+  - `$C0FA80` is 1 from the foul until the card has been shown, with the booked
+    player's record at `$C0FA86` and his team block at `$C0FA8A`; all are 0
+    again when the free kick is ready. Paul saw the camera leave the ball for
+    every card, and carded stoppages take longer: 443..491 frames against
+    178..297 for the others.
+  - Free kicks also use codes 7 (three fouls, two of them booked) and 11 (one
+    foul), all within about 125 units of the goal line attacked; 13 is the
+    ordinary one.
+  - No red card yet, so its value at +96 is not known. Paul: a foul by the last
+    man on an attacker is always red.
+- Paul, 27 Dec 2026, from playing: after a pass back to him, your own keeper is
+  controllable. Not yet seen in RAM: in `probe_m2`..`m5` the human team's
+  `controlled_player_ptr` names the keeper only from his catch, or a goal
+  kick, until he plays the ball, never in open play (phase 100). To see it,
+  pass back with `ram_probe.py --csv` running.
+- `runs/fouls/20261227-113627/`, 27 Dec 2026, first match and a half of a
+  second bot run: two more yellow cards at +96, #8 at 90' in the first match
+  (Paul saw that one on screen) and #7 at 11' in the second. The bot printed
+  the first as unknown and the second one foul late, because it asked the
+  controlled player's pointer whose man it was and that is null during
+  stoppages. It also took the long carded stoppage at 90' for full time.
+  New free kick codes: 10 (272, 504) and 12 (128, 596), both towards the
+  bottom goal. Together with 7 and 11 they may run from the attackers' left
+  to their right. 8 came twice later in the run, one of them with a yellow
+  card (the bot's #3); 9 has not been seen.
+- Cards against who had the ball, 27 Dec 2026, from the stop dumps of both
+  bot runs (32 fouls, 8 cards, second run not finished). In carded and
+  uncarded fouls alike an opponent was usually within about 25 units of the
+  ball, so fouls away from the ball do not explain why there is no red. None of the
+  nine penalties drew a card, though three had no outfield defender goal-side
+  of the ball. No last-man foul outside the area is on record yet.
+- `runs/fouls/20261227-113627/`, 27 Dec 2026, the rest of the run (3 matches,
+  30 fouls, 7 bookings). **A second booking** at 90' in the second match: the
+  bot's #7, booked at 11', went 1 -> 2 at +96, and `$C0FA84`, which is 1 for
+  every other booking, was 3. The bot
+  took the stoppage for full time (fixed since) and restarted before it could
+  be seen. Paul replayed it from `foul023.uss` (`runs/fouls/20261227-120456/`)
+  and saw the red card on screen. By the time the free kick was
+  ready #7's value was **-1**: sent off. His record stays in the table, walking
+  at (519, 421), so code that counts players has to skip -1. The squad list
+  copy says 2. `$C0FA84` = 2 is the straight red (next entry).
+  A straight red has still not come up.
+- **The referee's rule**, 27 Dec 2026, read from the match code that runs in
+  slow RAM and checked against 45 fouls of the bot runs, whose cards all fit
+  it. The straight red came up the same day (last entry).
+  - Foul: the slide hits the man the other team controls (within about 6
+    units), he is not the keeper, he is within about 28 units of the ball,
+    and the slide missed the ball. If it touched the ball first, only a hit
+    from behind counts.
+  - In the penalty area (his x 161..446, within 87 units of the goal line) it
+    is a penalty and there is never a card.
+  - Straight red, `$C0FA84` = 2: outside the area, when none of the tackler's
+    team-mates is as close or closer to the centre of their goal, (304, 49)
+    or (304, 689), than the fouled man. It is the straight-line distance, and
+    the keeper, the tackler and men sent off do not count. No luck involved.
+    This is Paul's last-man rule. +96 should then go from 0 to -1.
+  - Otherwise a yellow by luck, `$C0FA90` chances in 32. The value is drawn
+    before kick-off, so a save state fixes it: `kickoff.uss` has 8, a quarter
+    of these fouls. A second yellow is the same draw on a booked man.
+  - No card is given if it would leave a team with more than five men out.
+- Writing to RAM works in the real game, 27 Dec 2026: with `fouling_bot.py
+  --stage`, Paul saw the defenders move upfield. In the first staged run the
+  attackers scored before the last man reached them.
+- **Straight red**, `runs/fouls/20261227-123042/`, 27 Dec 2026, a `--stage`
+  run: at 38' the bot's #3 fouled their #11 near (247, 136), about 104 units
+  from the goal centre, with none of his team-mates closer. `$C0FA84` read 2
+  as play stopped, and by the free kick #3's card value had gone from 0 to -1
+  without a yellow first, as the rule predicts. The squad list copy reads 3
+  for him and 2 for #11, who was sent off for a second yellow at 20' in the
+  same match. Paul saw it on screen. The
+  players he saw around the keeper afterwards were ours: at the foul the
+  nearest was #3 himself at 109, then #4 and #7 at 131, and by the free kick
+  the game had brought seven back to within 61 units of the goal centre.
+  - A second one at 45': #7 fouled their #8 at (232, 242), 206 units out, his
+    nearest team-mate at 250. Two of the players moved by `--stage` were still
+    at y 499, where they were put, so written positions stick and the players
+    run back from there.
+  - At 42' our #7 was 185 units from the goal centre and the fouled man 187:
+    a yellow, not a red, as the rule says. (Distances taken a frame or more
+    after the foul.)

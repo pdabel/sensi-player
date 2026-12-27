@@ -17,7 +17,7 @@
 
 sensi = sensi or {}
 
-sensi.VERSION = 3
+sensi.VERSION = 4
 -- UAE input event prefix for Amiga game port 1, where player 1's joystick
 -- sits (inputevents.def: JOY2_* events are port 1).
 sensi.port_prefix = sensi.port_prefix or "JOY2_"
@@ -299,6 +299,22 @@ function sensi.dump(path, start, length)
   end
   f:close()
   return length
+end
+
+-- Write 16-bit words to RAM: poke(addr1, value1, addr2, value2, ...). For
+-- staging a situation (decision 0007). Only RAM: a stray write to the custom
+-- chips could do anything. All words are checked before any is written.
+function sensi.poke(...)
+  local args = {...}
+  if #args == 0 or #args % 2 ~= 0 then error("poke needs address, value pairs") end
+  for i = 1, #args, 2 do
+    local addr, value = args[i], args[i + 1]
+    local in_ram = (addr >= 0 and addr < 0x80000) or (addr >= 0xC00000 and addr < 0xC80000)
+    if not in_ram or addr % 2 ~= 0 then error("cannot poke address " .. addr) end
+    if value < 0 or value > 65535 then error("not a 16-bit value: " .. value) end
+  end
+  for i = 1, #args, 2 do uae.write_u16(args[i], args[i + 1]) end
+  return #args / 2
 end
 
 local function bit_of(v, n)

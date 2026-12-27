@@ -90,3 +90,23 @@ def test_restart_kind_and_taker_while_play_is_stopped() -> None:
     assert (s.restart, s.restart_ours, s.restart_ready) == (RestartKind.GOAL_KICK, True, True)
     assert build_state(7, ready, "b", BASE, SIZE).restart_ours is False
     assert build_state(7, values(**{"match.phase": 101}), "a", BASE, SIZE).restart is None
+
+
+def test_their_man_is_the_controlled_outfield_player() -> None:
+    v = values(**{"team_b.ctrl_x": 310, "team_b.ctrl_y": 420})
+    assert build_state(7, v, "a", BASE, SIZE).their_man == Point(310, 420)
+    keeper = {**v, "team_b.controlled_player_ptr": BASE + 11 * SIZE}
+    assert build_state(7, keeper, "a", BASE, SIZE).their_man is None
+    assert build_state(7, values(), "a", BASE, SIZE).their_man is None
+
+
+def test_opponents_are_the_other_half_of_the_table_without_the_keeper() -> None:
+    v = values(**{"player01.x": 1, "player01.y": 2, "player12.x": 3, "player12.y": 4})
+    v.update({"team_b.ctrl_x": 0, "team_b.ctrl_y": 0})
+    assert build_state(7, v, "a", BASE, SIZE).opponents == (Point(3, 4),)
+    assert build_state(7, v, "a", BASE, SIZE).teammates == (Point(1, 2),)
+    mine = {**v, "team_a.controlled_player_ptr": BASE + SIZE}
+    assert build_state(7, mine, "a", BASE, SIZE).teammates == ()
+    sent_off = {**v, "player12.cards": -1}
+    assert build_state(7, sent_off, "a", BASE, SIZE).opponents == ()
+    assert build_state(7, v, "b", BASE, SIZE).opponents == (Point(1, 2),)
