@@ -257,3 +257,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
     ordinary one.
   - No red card yet, so its value at +96 is not known. Paul: a foul by the last
     man on an attacker is always red.
+- Paul, 27 Dec 2026, from playing: after a pass back to him, your own keeper is
+  controllable. Not yet seen in RAM: in `probe_m2`..`m5` the human team's
+  `controlled_player_ptr` names the keeper only from his catch, or a goal
+  kick, until he plays the ball, never in open play (phase 100). To see it,
+  pass back with `ram_probe.py --csv` running.
