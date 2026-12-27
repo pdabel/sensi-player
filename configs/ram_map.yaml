@@ -63,6 +63,10 @@ match:
   possession_a:     {addr: 0xC12A7A, type: u16, verified: false}
   possession_b:     {addr: 0xC12A7C, type: u16, verified: false}
   possession_contested: {addr: 0xC12A7E, type: u16, verified: false}
+  # 1 from the foul until the card has been shown, while the camera leaves the
+  # ball; booked_player_ptr then points at the booked player's record.
+  booking_active:    {addr: 0xC0FA80, type: u16, verified: false}
+  booked_player_ptr: {addr: 0xC0FA86, type: u32, verified: false}
   # Game minutes as two decimal digits, one per byte: $C0B97A tens, $C0B97B
   # units (so the word reads $0405 at 45). Found by find_clock.py, 19 Dec 2026:
   # 45 at half time, frozen during stoppages. See docs/ram_notes.md.
@@ -98,7 +102,8 @@ players:
     x_frac: {offset: 26, type: u16}
     y:      {offset: 28, type: s16, note: "pitch y; 16.16 with y_frac"}
     y_frac: {offset: 30, type: u16}
-  per_player: [x, y]   # logged for each of the 22 records as playerNN.<field>
+    cards:  {offset: 96, type: u16, verified: true, note: "0 none, 1 yellow; red not seen yet (docs/ram_notes.md, 27 Dec 2026)"}
+  per_player: [number, x, y, cards]   # logged for each of the 22 records as playerNN.<field>
   pointed:             # records found through a long pointer, same layout
     carrier: 0xC0F8C0  # match.ball_carrier_ptr; during phase 102 the restart taker
   objects:             # other records in the same table, same layout

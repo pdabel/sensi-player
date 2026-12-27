@@ -35,6 +35,7 @@ fb = _load()
 def sample(frame: int, phase: int, minute: int = 27, taker: str = "b") -> Sample:
     """We are team A, our #5 beside their man, who has the ball."""
     v = dict.fromkeys((e.name for e in fb.watch_entries(RAM)), 0)
+    v.update({f"player{k:02d}.number": k % 11 + 1 for k in range(22)})
     v.update(
         {
             "match.phase": phase,
@@ -81,7 +82,9 @@ class FakeClient:
 
 
 def recorder(client: FakeClient, folder: Path, lines: list[str]) -> fb.FoulRecorder:
-    return fb.FoulRecorder(client, folder, [MemoryRegion("slow", 0, 2)], lines.append)
+    return fb.FoulRecorder(
+        client, folder, [MemoryRegion("slow", 0, 2)], BASE + 11 * 98, lines.append
+    )
 
 
 def rows(folder: Path) -> list[dict[str, str]]:
@@ -112,8 +115,41 @@ def test_records_state_before_ram_then_ram_at_the_free_kick(tmp_path: Path) -> N
     assert (row["foul"], row["match"], row["minute"], row["code"]) == ("1", "1", "27", "13")
     assert (row["free_kick_to"], row["our_player"]) == ("them", "5")
     assert (row["stop_dump"], row["ready_dump"]) == ("f0000004_stop", "f0000006_ready")
-    assert lines == ["Foul 1: match 1, 27', our #5 fouled them (free kick)"]
+    assert lines == ["Foul 1: match 1, 27', we fouled them (free kick)"]
     assert rec.missing_states() == []
+
+
+def test_names_the_booked_player_once_and_resets_between_matches(tmp_path: Path) -> None:
+    lines: list[str] = []
+    rec = recorder(FakeClient(), tmp_path, lines)
+    cards: dict[str, int] = {}
+
+    def play(frame: int, phase: int) -> None:
+        s = sample(frame, phase)
+        s.values.update(cards)
+        rec(s, "a")
+
+    rec.start_match(sample(0, 102))
+    play(1, 100)
+    cards = {"player02.cards": 1}
+    for n, phase in enumerate([13, 102, 100, 13, 102, 100]):
+        play(2 + n, phase)
+    cards = {"player02.cards": 2, "player21.cards": 1}
+    for n, phase in enumerate([13, 102]):
+        play(10 + n, phase)
+    rec.start_match(sample(20, 102))
+    cards = {"player02.cards": 1}
+    for n, phase in enumerate([100, 7, 102]):
+        play(21 + n, phase)
+    rec.close()
+    assert [r["card"] for r in rows(tmp_path)] == [
+        "our #3: 0->1",
+        "",
+        "our #3: 1->2; their #11: 0->1",
+        "our #3: 0->1",
+    ]
+    assert lines[0].endswith("(free kick)  YELLOW: our #3: 0->1")
+    assert "maybe RED" in lines[2]
 
 
 def test_ignores_throw_ins_but_keeps_unknown_codes(tmp_path: Path) -> None:

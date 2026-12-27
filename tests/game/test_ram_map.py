@@ -91,3 +91,10 @@ def test_player_table_fields() -> None:
         ("rec.w0", None, 0x2000),
         ("rec.w2", None, 0x2002),
     ]
+
+
+def test_a_player_field_can_be_verified_before_the_rest() -> None:
+    ram_map = load_ram_map()
+    assert ram_map.get("player21.cards").verified
+    assert ram_map.get("player21.cards").addr == 0xC1BEE2 + 21 * 98 + 96
+    assert not ram_map.get("player21.x").verified

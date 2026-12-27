@@ -11,6 +11,7 @@ address when you flip `verified` to true.
 | `$C0B97B` | `match.clock_units` | as `$C0B97A`, same run and the same live check | 2026-12-19 |
 | `$C0F8DC` | `match.phase` | Paul played a match from `states/kickoff.uss` with `restart_log.py --phases` running: every restart it named (corners, goal kicks, fouls, throw-ins) matched the screen as far as he noticed, plus a penalty (14) and a throw-in (16) new to the table | 2026-12-27 |
 | `$C0F8DE` | `match.restart_code` | as `$C0F8DC`, same match; the printed kind comes from this field during 102 | 2026-12-27 |
+| player record `+$60` | `playerNN.cards` | one `fouling_bot.py` match (`runs/fouls/20261227-112103`): went 0 -> 1 for five different players at 11', 18', 27', 29' (the opposition's) and 38'; Paul listed yellow cards at the same five minutes, the 29' one for the opposition, all for different players, and no sending-off | 2026-12-27 |
 
 ## Observations, not yet verified
 
@@ -175,11 +176,10 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
 
-  Not found yet: yellow and red cards. The one carded foul
+  Yellow cards were found on 27 Dec (last entry below). The one carded foul
   on record (`probe_m3`, frame 583) shows only as code 13, the same as an
   uncarded foul, and none of the logged addresses changed for the card. No
-  red card is in any run. `restart_log.py --dump` saves RAM at
-  each stoppage so a run with fouls can be searched for card counters.
+  red card is in any run.
 - `runs/restarts.csv`, 27 Dec 2026: Paul's on-screen check, a whole match
   from `states/kickoff.uss` against the computer, 37 restarts. Team block
   B (the computer in the first half, `human_flag` 0) attacked the top goal
@@ -236,3 +236,24 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   predicted, and Paul confirmed the layout on screen. A recollection of the sequel's state
   list (15-17 right, 18-20 left, forward to back) had the pattern but the
   sides and order the other way round; the table above follows the data.
+- `runs/fouls/20261227-112103/`, 27 Dec 2026, one match of `fouling_bot.py`:
+  13 fouls. Paul watched and saw five yellow cards, all in the first half (the
+  minutes are in the table above), and three penalties in the second. **Yellow cards** are in the player table:
+  the word at +96 of a player's record goes 0 -> 1 when he is booked and stays
+  1 to the end of the match, half time included. By full time it was 1 for
+  exactly five players, one for each of the first five fouls (11', 18', 27',
+  29', 38'): the bot's #3, #9, #7 and #2 and the computer's #11. In two
+  earlier matches without cards (`runs/restarts/20261227-105550` and
+  `-110800`, 142 dumps) it is 0 throughout.
+  - The squad lists hold a copy: 20-byte entries, name first, card in the last
+    byte (the bot's #1 at `$C1F744`, the computer's at `$C1F8B6`).
+  - `$C0FA80` is 1 from the foul until the card has been shown, with the booked
+    player's record at `$C0FA86` and his team block at `$C0FA8A`; all are 0
+    again when the free kick is ready. Paul saw the camera leave the ball for
+    every card, and carded stoppages take longer: 443..491 frames against
+    178..297 for the others.
+  - Free kicks also use codes 7 (three fouls, two of them booked) and 11 (one
+    foul), all within about 125 units of the goal line attacked; 13 is the
+    ordinary one.
+  - No red card yet, so its value at +96 is not known. Paul: a foul by the last
+    man on an attacker is always red.

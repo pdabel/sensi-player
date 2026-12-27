@@ -1,4 +1,4 @@
-"""Let a bot foul everyone and record every foul, to find yellow and red cards in RAM.
+"""Let a bot foul everyone and record every foul and card, to find red cards in RAM.
 
     python scripts/fouling_bot.py --fs-uae ~/fs-uae/fs-uae
 
@@ -10,10 +10,10 @@ replaces whatever it is showing. Ctrl-C stops early and keeps what was recorded.
 
 Every foul gets a number and, in runs/fouls/<session>/:
 
-- a line in fouls.csv: match, minute, who gets the free kick, our player's number;
+- a line in fouls.csv: match, minute, who gets the free kick, and any card, as
+  the booked player's number and his card value before and after (0 none, 1 yellow);
 - RAM dumps as play stops and when the free kick is ready;
-- foulNNN.uss, a save state from the moment play stopped. To see whether foul
-  7 drew a card, watch it again:
+- foulNNN.uss, a save state from the moment play stopped. To watch foul 7 again:
 
     python scripts/start_match.py --fs-uae ~/fs-uae/fs-uae --no-kick-off \\
         --jitter 0 --state runs/fouls/<session>/foul007.uss
@@ -58,7 +58,7 @@ from sensi_player.game.restarts import (
     restart_kind,
     restart_side,
 )
-from sensi_player.game.state import build_state
+from sensi_player.game.state import PLAYERS_PER_TEAM, build_state
 
 # Unknown codes count too: a sending-off may turn out to have its own.
 FOUL_KINDS = (RestartKind.FREE_KICK, RestartKind.PENALTY, RestartKind.UNKNOWN)
@@ -70,6 +70,7 @@ COLUMNS = [
     "code",
     "free_kick_to",
     "our_player",
+    "card",
     "x",
     "y",
     "stop_dump",
@@ -121,9 +122,9 @@ def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
 class FoulRecorder:
     """Saves the state and RAM as a foul stops play, and RAM again at the free kick.
 
-    The card is presumably shown in between, so the two dumps should differ in
-    it; if the game books the player on the foul itself, the ready dump of the
-    foul before is the one to compare with.
+    The game books the player on the foul itself, so to find a card compare
+    with the ready dump of the foul before. ``other_half_ptr`` is the first
+    record of the second team in the player table; it tells our men from theirs.
     """
 
     def __init__(
@@ -131,10 +132,12 @@ class FoulRecorder:
         client: FoulClient,
         folder: Path,
         regions: Sequence[MemoryRegion],
+        other_half_ptr: int,
         report: Callable[[str], None] = print,
     ) -> None:
         self.client = client
         self.folder = folder
+        self.other_half_ptr = other_half_ptr
         self.report = report
         self.match = 0
         self.count = 0
@@ -144,6 +147,8 @@ class FoulRecorder:
         self._writer.writerow(COLUMNS)
         self._last_phase: int | None = None
         self._our_player: int | None = None
+        self._cards: dict[str, int] = {}  # by "our #3" / "their #11", now
+        self._cards_before: dict[str, int] = {}  # the same when the last foul was written
         self._open: dict[str, object] | None = None  # the foul whose free kick is not ready yet
 
     def start_match(self, sample: Sample) -> None:
@@ -151,11 +156,13 @@ class FoulRecorder:
         self._write_open()
         self.match += 1
         self._last_phase = None
+        self._cards = self._cards_before = {}
         self._dumps("start", sample.frame, sample.values)
 
     def __call__(self, sample: Sample, side: str) -> None:
         values = sample.values
         phase = values["match.phase"]
+        self._cards = self._read_cards(values, side) or self._cards
         if phase == PLAY_PHASE:
             self._write_open()
             self._our_player = values.get(f"team_{side}.ctrl_number")
@@ -165,6 +172,17 @@ class FoulRecorder:
             self._stop(sample, phase)
         elif moment == "ready" and self._open is not None:
             self._ready(sample, side)
+
+    def _read_cards(self, values: Mapping[str, int], side: str) -> dict[str, int]:
+        ctrl = values[f"team_{side}.controlled_player_ptr"]
+        if ctrl == 0:
+            return {}
+        cards = {}
+        for k in range(2 * PLAYERS_PER_TEAM):
+            ours = (k >= PLAYERS_PER_TEAM) == (ctrl >= self.other_half_ptr)
+            who = f"{'our' if ours else 'their'} #{values[f'player{k:02d}.number']}"
+            cards[who] = values[f"player{k:02d}.cards"]
+        return cards
 
     def _stop(self, sample: Sample, code: int) -> None:
         self._write_open()
@@ -181,6 +199,7 @@ class FoulRecorder:
             "code": code,
             "free_kick_to": "",
             "our_player": "" if self._our_player is None else self._our_player,
+            "card": "",
             "x": sample.values["ball.x"],
             "y": sample.values["ball.y"],
             "stop_dump": label,
@@ -200,6 +219,12 @@ class FoulRecorder:
         row, self._open = self._open, None
         if row is None:
             return
+        row["card"] = "; ".join(
+            f"{who}: {self._cards_before.get(who, 0)}->{now}"
+            for who, now in self._cards.items()
+            if now != self._cards_before.get(who, 0)
+        )
+        self._cards_before = self._cards
         self._writer.writerow([row[c] for c in COLUMNS])
         self._file.flush()
         self.report(describe(row))
@@ -216,12 +241,21 @@ class FoulRecorder:
 
 def describe(row: Mapping[str, object]) -> str:
     who = {
-        "them": f"our #{row['our_player']} fouled them",
+        "them": "we fouled them",
         "us": "they fouled us",
         "": "free kick side unknown",
     }[str(row["free_kick_to"])]
     kind = restart_kind(int(str(row["code"]))).value
-    return f"Foul {row['foul']}: match {row['match']}, {row['minute']}', {who} ({kind})"
+    card = card_text(str(row["card"]))
+    return f"Foul {row['foul']}: match {row['match']}, {row['minute']}', {who} ({kind}){card}"
+
+
+def card_text(card: str) -> str:
+    """The card column in words; a value other than 1 may be the red we look for."""
+    if not card:
+        return ""
+    yellow = all(change.endswith(": 0->1") for change in card.split("; "))
+    return f"  {'YELLOW' if yellow else 'NEW CARD VALUE, maybe RED'}: {card}"
 
 
 class FullTime:
@@ -290,6 +324,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     state = state_path(args.state)
     if not state.is_file():
         raise SystemExit(f"{state} not found. Make it once with scripts/save_state.py.")
+    if ram_map.player_base is None:
+        raise SystemExit("The RAM map has no player table base.")
+    other_half = ram_map.player_base + PLAYERS_PER_TEAM * ram_map.player_record_size
     folder = REPO_ROOT / "runs" / "fouls" / args.session
     state_path(folder / "foul001")  # refuses a path with spaces now, not at the first foul
     proc = None if args.attach else demo.start_emulator(args)
@@ -303,7 +340,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         client = BridgeClient(shell)
         client.load_bridge(bc.BRIDGE_LUA)
         client.load_watch(watch, entries)
-        recorder = FoulRecorder(client, folder, ram_map.regions)
+        recorder = FoulRecorder(client, folder, ram_map.regions, other_half)
         print(f"Recording fouls to {folder}. Hands off the joystick; Ctrl-C stops.")
         try:
             for n in range(1, args.matches + 1):
