@@ -44,7 +44,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     training.add_game_options(p)
     p.add_argument(
-        "--save", default="latest", help="latest, or a snapshot's number; 0 is untrained"
+        "--save",
+        default="latest",
+        help="latest, a snapshot's number (0 is untrained) or a file such as lesson1.npz",
     )
     p.add_argument("--list", action="store_true", help="list the snapshots and stop")
     p.add_argument("--tries", type=int, default=10)
@@ -60,8 +62,8 @@ def open_save(folder: Path, name: str) -> Learner:
         if learner is None:
             raise SystemExit(f"Nothing saved in {folder} yet. Start with scripts/train.py.")
         return learner
-    path = snapshot_path(folder, int(name)) if name.isdigit() else None
-    if path is None or not path.is_file():
+    path = snapshot_path(folder, int(name)) if name.isdigit() else Path(name).expanduser()
+    if not path.is_file():
         raise SystemExit(f"No snapshot {name} in {folder}. See them with --list.")
     return Learner.load(path)
 

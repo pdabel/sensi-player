@@ -70,6 +70,9 @@ def test_watching(
     learner.save(tmp_path / "lesson1" / "snapshots" / "0003.npz")
     assert watch.main(["--toy", "--tries", "1", "--save", "3"]) == 0  # type: ignore[attr-defined]
     assert "of 1 tries" in capsys.readouterr().out
+    learner.save(tmp_path / "downloads" / "bot.npz")
+    downloaded = str(tmp_path / "downloads" / "bot.npz")
+    assert watch.main(["--toy", "--tries", "1", "--save", downloaded]) == 0  # type: ignore[attr-defined]
     with pytest.raises(SystemExit, match="No snapshot 4"):
         watch.main(["--toy", "--save", "4"])  # type: ignore[attr-defined]
 
