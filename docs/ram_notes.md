@@ -316,4 +316,5 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   as play stopped, and by the free kick #3's card value had gone from 0 to -1
   without a yellow first, as the rule predicts. The squad list copy reads 3
   for him and 2 for #11, who was sent off for a second yellow at 20' in the
-  same match. From the dumps; not yet confirmed on screen.
+  same match. Read from the dumps; Paul caught a red on
+  screen about then, but too late to see that there was no yellow first.
