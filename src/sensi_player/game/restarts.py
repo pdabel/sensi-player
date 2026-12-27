@@ -68,13 +68,13 @@ RESTART_CODES: Mapping[int, RestartCode] = {
     11: RestartCode(RestartKind.UNKNOWN, "seen once at 90', taken where play stopped; free kick?"),
     13: RestartCode(RestartKind.FREE_KICK, "foul; a yellow card shows as 13 too"),
     14: RestartCode(RestartKind.PENALTY, "Paul saw it on screen, 27 Dec 2026"),
-    # Throw-ins: one code per touchline and third. 20 (right, forward) fits
-    # the pattern but has not been seen yet.
+    # Throw-ins: one code per touchline and third.
     15: RestartCode(RestartKind.THROW_IN, "taken near the taker's own corner flag", "left", "back"),
     16: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul", "left", "middle"),
     17: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul", "left", "forward"),
     18: RestartCode(RestartKind.THROW_IN, "", "right", "back"),
     19: RestartCode(RestartKind.THROW_IN, "", "right", "middle"),
+    20: RestartCode(RestartKind.THROW_IN, "", "right", "forward"),
     24: RestartCode(RestartKind.UNKNOWN, "restart code only, with phase 101: end of half?"),
     26: RestartCode(RestartKind.UNKNOWN, "followed 24 after 200 frames, phase still 101"),
 }

@@ -169,7 +169,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | 17 | throw-in, taker's left, forward third | Paul saw one for the computer, bottom right, after he kicked it out, 27 Dec 2026; once in `probe1` |
   | 24, 26 | end of half or match? | only in `$C0F8DE`, with phase 101 for 860 frames at the end of `probe_m5` (24, then 26 after 200 frames) |
   | 18 | throw-in, taker's right, back third | |
-  | 19 | throw-in, taker's right, middle third | 20 (right, forward) would complete the set; not seen yet |
+  | 19 | throw-in, taker's right, middle third | |
+  | 20 | throw-in, taker's right, forward third | three times for B in Paul's third 27 Dec match, (558, 58..184) |
 
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
@@ -204,7 +205,8 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
 - Throw-in codes, 27 Dec 2026, from every throw-in on record with the
   taking team's direction (block A attacks the bottom goal, B the top):
   each code is one touchline and one third of the pitch, as the taker sees
-  it facing the goal it attacks. Thirds split near y 265 and 482.
+  it facing the goal it attacks. The thirds split somewhere in y 229..284
+  and y 449..476 (the nearest throw-ins on either side of each line).
 
   | Code | Taker | Spot | Taker's side, third |
   | --- | --- | --- | --- |
@@ -220,10 +222,17 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | 19 | bot, probably A (`chaser_idle`, three times) | (49, 284..441) | right, middle |
   | 19 | B (`chaser_idle3`, three times) | (558, 444..447) | right, middle |
 
+  | 20 | B (27 Dec, third match, three times) | (558, 167), (558, 184), (558, 58) | right, forward |
+  | 17 | B (27 Dec, third match) | (49, 126) | left, forward |
+  | 18 | A (27 Dec, third match) | (49, 153) | right, back |
+  | 15 | A (27 Dec, third match) | (558, 95) | left, back |
+  | 18 | B (27 Dec, third match) | (558, 476) | right, back |
+
   Paul's second 27 Dec match (`runs/restarts.csv`, 30 restarts) confirms
   it: the computer was block A in the second half, attacking the bottom
   goal, and both its 17s were on its left (high x) in its forward third.
   Its goal kicks and corners in that match also fit the left/right rule for
-  codes 1/2 and 4/5. A recollection of the sequel's state
+  codes 1/2 and 4/5. His third match that day added code 20 where
+  predicted, and Paul confirmed the layout on screen. A recollection of the sequel's state
   list (15-17 right, 18-20 left, forward to back) had the pattern but the
   sides and order the other way round; the table above follows the data.

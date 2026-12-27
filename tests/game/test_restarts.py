@@ -36,7 +36,7 @@ def frame(phase: int, x: float, y: float, **over: int) -> dict[str, int]:
 def test_codes_from_recorded_runs() -> None:
     assert restart_kind(1) is restart_kind(2) is RestartKind.GOAL_KICK
     assert restart_kind(4) is restart_kind(5) is RestartKind.CORNER
-    for code in (15, 16, 17, 18, 19):
+    for code in (15, 16, 17, 18, 19, 20):
         assert restart_kind(code) is RestartKind.THROW_IN
     assert restart_kind(14) is RestartKind.PENALTY
     assert restart_kind(13) is RestartKind.FREE_KICK
@@ -108,10 +108,11 @@ def test_keeper_ball_flicker_is_one_restart() -> None:
 
 
 def test_throw_in_codes_name_touchline_and_third() -> None:
-    sides = {c: (RESTART_CODES[c].side, RESTART_CODES[c].third) for c in range(15, 20)}
+    sides = {c: (RESTART_CODES[c].side, RESTART_CODES[c].third) for c in range(15, 21)}
     assert sides[15] == ("left", "back")
     assert sides[17] == ("left", "forward")
     assert sides[19] == ("right", "middle")
+    assert sides[20] == ("right", "forward")
     assert RESTART_CODES[17].where() == "left, forward third"
     assert RESTART_CODES[4].where() == "left"
     assert RESTART_CODES[13].where() == ""
