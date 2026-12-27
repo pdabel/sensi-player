@@ -293,3 +293,21 @@ def test_stages_a_counter_attack_by_moving_the_covering_players() -> None:
     step(breakaway(503))
     assert len(client.words) == 2
     assert lines[0] == "Counter-attack 1: moved 7 of our players upfield"
+
+
+def test_traces_what_follows_a_staged_counter_attack(tmp_path: Path) -> None:
+    trace = fb.StageTrace(tmp_path / "staged.csv", frames=10)
+
+    def step(frame: int) -> None:
+        s = breakaway(frame)
+        trace(fb.build_state(frame, s.values, "a", BASE, 98), Joystick(up=True, fire=True))
+
+    step(1)  # nothing staged yet
+    trace.start(1, 3)
+    step(5)
+    step(14)
+    trace.close()
+    with (tmp_path / "staged.csv").open(newline="") as f:
+        (row,) = csv.DictReader(f)
+    assert (row["counter_attack"], row["frame"], row["gap"]) == ("1", "5", "40.0")
+    assert row["stick"] == "up+fire"

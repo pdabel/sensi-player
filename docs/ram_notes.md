@@ -307,3 +307,6 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
     before kick-off, so a save state fixes it: `kickoff.uss` has 8, a quarter
     of these fouls. A second yellow is the same draw on a booked man.
   - No card is given if it would leave a team with more than five men out.
+- Writing to RAM works in the real game, 27 Dec 2026: with `fouling_bot.py
+  --stage`, Paul saw the defenders move upfield. No red yet: the attackers scored
+  before the last man reached them.

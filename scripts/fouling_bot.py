@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import math
 import os
 import random
 import sys
@@ -308,11 +309,16 @@ class CounterAttack:
     REPEAT_FRAMES = 500
 
     def __init__(
-        self, client: PokeClient, ram_map: RamMap, report: Callable[[str], None] = print
+        self,
+        client: PokeClient,
+        ram_map: RamMap,
+        report: Callable[[str], None] = print,
+        trace: StageTrace | None = None,
     ) -> None:
         self.client = client
         self.ram_map = ram_map
         self.report = report
+        self.trace = trace
         self.count = 0
         self._last_frame: int | None = None
 
@@ -341,6 +347,8 @@ class CounterAttack:
         self._last_frame = state.frame
         self.client.write_words(words)
         self.count += 1
+        if self.trace is not None:
+            self.trace.start(self.count, state.frame)
         self.report(f"Counter-attack {self.count}: moved {len(words) - 2} of our players upfield")
         return True
 
@@ -352,6 +360,60 @@ class CounterAttack:
         dx, dy = run.right - run.left, run.down - run.up
         step = self.BEHIND / ((dx * dx + dy * dy) ** 0.5 or 1.0)
         return Point(man.x - dx * step, man.y - dy * step)
+
+
+class StageTrace:
+    """Writes the seconds after each staged counter-attack to staged.csv, to see why one fails."""
+
+    COLUMNS = (
+        "counter_attack",
+        "frame",
+        "phase",
+        "man_x",
+        "man_y",
+        "me_x",
+        "me_y",
+        "gap",
+        "ball_x",
+        "ball_y",
+        "nearest_cover",  # our nearest other player to our goal, in units; the man must be nearer
+        "man_to_goal",
+        "stick",
+    )
+
+    def __init__(self, path: Path, frames: int = 200) -> None:
+        self.frames = frames
+        self._file = path.open("w", newline="")
+        self._writer = csv.writer(self._file)
+        self._writer.writerow(self.COLUMNS)
+        self._until = -1
+        self._number = 0
+
+    def start(self, number: int, frame: int) -> None:
+        self._number, self._until = number, frame + self.frames
+
+    def __call__(self, state: GameState, stick: Joystick) -> None:
+        if state.frame > self._until:
+            return
+        man, me, goal = state.their_man, state.me, state.own_goal
+        cover = min((p.distance(goal) for p in state.teammates), default=None)
+        numbers = (
+            None if man is None else man.x,
+            None if man is None else man.y,
+            None if me is None else me.x,
+            None if me is None else me.y,
+            None if man is None or me is None else me.distance(man),
+            state.ball.x,
+            state.ball.y,
+            cover,
+            None if man is None else man.distance(goal),
+        )
+        row = ["" if n is None else round(n, 1) for n in numbers]
+        self._writer.writerow([self._number, state.frame, state.phase, *row, bc.stick_text(stick)])
+        self._file.flush()
+
+    def close(self) -> None:
+        self._file.close()
 
 
 class FullTime:
@@ -383,6 +445,7 @@ def play_match(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], None] = time.sleep,
     stage: Callable[[GameState, Mapping[str, int]], bool] | None = None,
+    trace: Callable[[GameState, Joystick], None] = lambda state, stick: None,
 ) -> bool:
     """Foul until full time; False if the emulator went away first."""
     if ram_map.player_base is None:
@@ -410,6 +473,7 @@ def play_match(
         if stage is not None and stage(state, sample.values):
             continue  # this state is out of date now; decide on the next frame
         stick = bot.decide(state)
+        trace(state, stick)
         if stick != last_stick:
             client.set_joystick(stick)
             last_stick = stick
@@ -440,7 +504,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         client.load_bridge(bc.BRIDGE_LUA)
         client.load_watch(watch, entries)
         recorder = FoulRecorder(client, folder, ram_map.regions, other_half)
-        stage = CounterAttack(client, ram_map) if args.stage else None
+        trace = StageTrace(folder / "staged.csv")
+        stage = CounterAttack(client, ram_map, trace=trace) if args.stage else None
         print(f"Recording fouls to {folder}. Hands off the joystick; Ctrl-C stops.")
         try:
             for n in range(1, args.matches + 1):
@@ -452,10 +517,17 @@ def main(argv: Sequence[str] | None = None) -> int:
                 sm.kick_off(client, PLAY_PHASE, is_alive=alive)
                 before = recorder.count
                 bot = Fouler(
-                    FoulerConfig(slide_range=args.slide_range, last_man=args.style == "last-man")
+                    FoulerConfig(
+                        slide_range=args.slide_range,
+                        last_man=args.style == "last-man",
+                        # A foul far out would stop the attack before it can be staged.
+                        danger_depth=math.inf if args.stage else FoulerConfig.danger_depth,
+                    )
                 )
                 print(f"Match {n} of {args.matches} has kicked off.")
-                finished = play_match(client, bot, recorder, ram_map, alive, stage=stage)
+                finished = play_match(
+                    client, bot, recorder, ram_map, alive, stage=stage, trace=trace
+                )
                 print(f"Match {n}: {bot.slides} slides, {recorder.count - before} fouls.")
                 if not finished:
                     break
@@ -467,6 +539,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             with contextlib.suppress(OSError, LuaShellError):
                 client.release()
             recorder.close()
+            trace.close()
     print(f"{recorder.count} fouls recorded in {folder / 'fouls.csv'}")
     if missing := recorder.missing_states():
         print(f"No save state was written for: {', '.join(missing)}")
