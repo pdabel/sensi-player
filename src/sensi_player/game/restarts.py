@@ -40,25 +40,41 @@ class RestartKind(Enum):
 
 @dataclass(frozen=True)
 class RestartCode:
+    """What one code means.
+
+    ``side`` and ``third`` are as the taking team sees it, facing the goal it
+    attacks: "left" or "right", and "back", "middle" or "forward" for the
+    third of the pitch. None where the code does not say.
+    """
+
     kind: RestartKind
     note: str
+    side: str | None = None
+    third: str | None = None
+
+    def where(self) -> str:
+        """``side`` and ``third`` in words, e.g. "left, forward third"; "" if neither."""
+        parts = [self.side or "", f"{self.third} third" if self.third else ""]
+        return ", ".join(p for p in parts if p)
 
 
 RESTART_CODES: Mapping[int, RestartCode] = {
     0: RestartCode(RestartKind.KICK_OFF, "after a goal, at half time, or the first kick-off"),
-    1: RestartCode(RestartKind.GOAL_KICK, "from the taking team's left of the goal"),
-    2: RestartCode(RestartKind.GOAL_KICK, "from the taking team's right of the goal"),
+    1: RestartCode(RestartKind.GOAL_KICK, "taken from the left of the goal area", "left"),
+    2: RestartCode(RestartKind.GOAL_KICK, "taken from the right of the goal area", "right"),
     3: RestartCode(RestartKind.KEEPER_BALL, "keeper caught or picked up the ball"),
-    4: RestartCode(RestartKind.CORNER, "from the taking team's left flag"),
-    5: RestartCode(RestartKind.CORNER, "from the taking team's right flag"),
-    11: RestartCode(RestartKind.UNKNOWN, "seen once at 90', taken where play stopped"),
+    4: RestartCode(RestartKind.CORNER, "from the left flag", "left"),
+    5: RestartCode(RestartKind.CORNER, "from the right flag", "right"),
+    11: RestartCode(RestartKind.UNKNOWN, "seen once at 90', taken where play stopped; free kick?"),
     13: RestartCode(RestartKind.FREE_KICK, "foul; a yellow card shows as 13 too"),
     14: RestartCode(RestartKind.PENALTY, "Paul saw it on screen, 27 Dec 2026"),
-    15: RestartCode(RestartKind.UNKNOWN, "seen twice; once taken from near the right flag"),
-    16: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul, 27 Dec 2026"),
-    17: RestartCode(RestartKind.UNKNOWN, "seen once; not identified"),
-    18: RestartCode(RestartKind.THROW_IN, "how 16, 18 and 19 differ is open"),
-    19: RestartCode(RestartKind.THROW_IN, "seen at both touchlines"),
+    # Throw-ins: one code per touchline and third. 20 (right, forward) fits
+    # the pattern but has not been seen yet.
+    15: RestartCode(RestartKind.THROW_IN, "taken near the taker's own corner flag", "left", "back"),
+    16: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul", "left", "middle"),
+    17: RestartCode(RestartKind.THROW_IN, "seen on screen by Paul", "left", "forward"),
+    18: RestartCode(RestartKind.THROW_IN, "", "right", "back"),
+    19: RestartCode(RestartKind.THROW_IN, "", "right", "middle"),
     24: RestartCode(RestartKind.UNKNOWN, "restart code only, with phase 101: end of half?"),
     26: RestartCode(RestartKind.UNKNOWN, "followed 24 after 200 frames, phase still 101"),
 }
@@ -115,13 +131,15 @@ class RestartEvent:
 
     def describe(self) -> str:
         stamp = "  " if self.minute is None else f"{self.minute:>2}'"
+        known = RESTART_CODES.get(self.code)
+        where = "" if known is None or not known.where() else f", {known.where()}"
         who = "?" if self.side is None else self.side.upper()
         if self.human_flag is not None:
             who += " (computer)" if self.human_flag == 0 else f" (joystick {self.human_flag})"
         taker = "?" if self.taker_number is None else f"#{self.taker_number}"
         out = "" if self.out_at is None else f", play stopped at {_xy(self.out_at)}"
         return (
-            f"{stamp} {self.kind.value.upper()} (code {self.code}) for team {who}, "
+            f"{stamp} {self.kind.value.upper()} (code {self.code}{where}) for team {who}, "
             f"taker {taker} at {_xy(self.spot)}{out}"
         )
 

@@ -36,7 +36,8 @@ def frame(phase: int, x: float, y: float, **over: int) -> dict[str, int]:
 def test_codes_from_recorded_runs() -> None:
     assert restart_kind(1) is restart_kind(2) is RestartKind.GOAL_KICK
     assert restart_kind(4) is restart_kind(5) is RestartKind.CORNER
-    assert restart_kind(16) is restart_kind(18) is restart_kind(19) is RestartKind.THROW_IN
+    for code in (15, 16, 17, 18, 19):
+        assert restart_kind(code) is RestartKind.THROW_IN
     assert restart_kind(14) is RestartKind.PENALTY
     assert restart_kind(13) is RestartKind.FREE_KICK
     assert restart_kind(0) is RestartKind.KICK_OFF
@@ -72,7 +73,7 @@ def test_corner_like_chaser_idle3() -> None:
     assert e.spot == (553.0, 54.0)
     assert (e.minute, e.taker_number) == (12, 9)
     assert e.describe() == (
-        "12' CORNER (code 5) for team B (joystick 1), taker #9 at (553, 54), "
+        "12' CORNER (code 5, right) for team B (joystick 1), taker #9 at (553, 54), "
         "play stopped at (401, 46)"
     )
     assert t.update(5, frame(102, 553, 54, **poss)) is None
@@ -104,3 +105,13 @@ def test_keeper_ball_flicker_is_one_restart() -> None:
     t.update(7, frame(100, 330, 670))
     t.update(8, frame(101, 330, 670))
     assert t.update(9, frame(102, 330, 670)) is not None
+
+
+def test_throw_in_codes_name_touchline_and_third() -> None:
+    sides = {c: (RESTART_CODES[c].side, RESTART_CODES[c].third) for c in range(15, 20)}
+    assert sides[15] == ("left", "back")
+    assert sides[17] == ("left", "forward")
+    assert sides[19] == ("right", "middle")
+    assert RESTART_CODES[17].where() == "left, forward third"
+    assert RESTART_CODES[4].where() == "left"
+    assert RESTART_CODES[13].where() == ""

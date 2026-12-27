@@ -75,7 +75,7 @@ def test_run_prints_and_logs_a_goal_kick_like_chaser_idle() -> None:
     assert " 7'   phase 101 (frame 2)" in text
     assert "# lost 2 frames" in text
     assert (
-        " 7' GOAL KICK (code 1) for team A (computer), taker #1 at (244, 664), "
+        " 7' GOAL KICK (code 1, left) for team A (computer), taker #1 at (244, 664), "
         "play stopped at (226, 696)"
     ) in text
     rows = log.getvalue().splitlines()

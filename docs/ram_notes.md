@@ -164,12 +164,12 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   | 5 | corner, attacker's right flag | out over the top line at x 382 and 401 off a defender, ball to (553, 54) |
   | 13 | free kick | after fouls, once with a yellow card; ball stays near the foul |
   | 14 | penalty | Paul saw one for the computer on screen with `restart_log.py`, 27 Dec 2026 |
-  | 15 | not known | `probe_m5`: play stopped with the carrier at (446, 182), team B's; team A's #5 then took it from (561, 73), near the right flag; also the demo at 8' |
-  | 16 | throw-in | Paul saw one for the computer in the top-left quarter of the pitch, 27 Dec 2026 |
-  | 17 | not known | once in `probe1` |
+  | 15 | throw-in, taker's left, back third | `probe_m5`: team A's #5 took it from (561, 73), near A's own corner flag; also the demo at 8' (see 27 Dec throw-ins below) |
+  | 16 | throw-in, taker's left, middle third | Paul saw one for the computer, 27 Dec 2026 |
+  | 17 | throw-in, taker's left, forward third | Paul saw one for the computer, bottom right, after he kicked it out, 27 Dec 2026; once in `probe1` |
   | 24, 26 | end of half or match? | only in `$C0F8DE`, with phase 101 for 860 frames at the end of `probe_m5` (24, then 26 after 200 frames) |
-  | 18 | throw-in | once, left touchline, y 229 |
-  | 19 | throw-in | both touchlines, y 284..450; how 16, 18 and 19 differ is open |
+  | 18 | throw-in, taker's right, back third | |
+  | 19 | throw-in, taker's right, middle third | 20 (right, forward) would complete the set; not seen yet |
 
   `game/restarts.py` holds the table and `scripts/restart_log.py` prints
   each restart live, for the on-screen check.
@@ -201,3 +201,23 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   - Kick-offs after goals went to the team that conceded, by #11; goal kicks
     and keeper's balls to #1. That fits `team_in_possession_ptr` and the
     carrier pointer, though Paul did not check those lines one by one.
+- Throw-in codes, 27 Dec 2026, from every throw-in on record with the
+  taking team's direction (block A attacks the bottom goal, B the top):
+  each code is one touchline and one third of the pitch, as the taker sees
+  it facing the goal it attacks. Thirds split near y 265 and 482.
+
+  | Code | Taker | Spot | Taker's side, third |
+  | --- | --- | --- | --- |
+  | 15 | A #5 (`probe_m5`) | (561, 73) | left, back |
+  | 16 | B (27 Dec, twice) | (49, 423), (49, 394) | left, middle |
+  | 17 | the computer (Paul, 27 Dec, a later match) | bottom right on screen | left, forward if A |
+  | 18 | B (27 Dec, twice) | (558, 668), (558, 526) | right, back |
+  | 18 | bot, probably A (`chaser_idle`) | (49, 229) | right, back |
+  | 19 | B (27 Dec) | (558, 417) | right, middle |
+  | 19 | bot, probably A (`chaser_idle`, three times) | (49, 284..441) | right, middle |
+  | 19 | B (`chaser_idle3`, three times) | (558, 444..447) | right, middle |
+
+  The 17 needs the computer to have been block A, which Paul's
+  log for that match would confirm. A recollection of the sequel's state
+  list (15-17 right, 18-20 left, forward to back) had the pattern but the
+  sides and order the other way round; the table above follows the data.
