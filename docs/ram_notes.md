@@ -11,7 +11,7 @@ address when you flip `verified` to true.
 | `$C0B97B` | `match.clock_units` | as `$C0B97A`, same run and the same live check | 2026-12-19 |
 | `$C0F8DC` | `match.phase` | Paul played a match from `states/kickoff.uss` with `restart_log.py --phases` running: every restart it named (corners, goal kicks, fouls, throw-ins) matched the screen as far as he noticed, plus a penalty (14) and a throw-in (16) new to the table | 2026-12-27 |
 | `$C0F8DE` | `match.restart_code` | as `$C0F8DC`, same match; the printed kind comes from this field during 102 | 2026-12-27 |
-| player record `+$60` | `playerNN.cards` | one `fouling_bot.py` match (`runs/fouls/20261227-112103`): went 0 -> 1 for five different players at 11', 18', 27', 29' (the opposition's) and 38'; Paul listed yellow cards at the same five minutes, the 29' one for the opposition, all for different players, and no sending-off | 2026-12-27 |
+| player record `+$60` | `playerNN.cards` | one `fouling_bot.py` match (`runs/fouls/20261227-112103`): went 0 -> 1 for five different players at 11', 18', 27', 29' (the opposition's) and 38'; Paul listed yellow cards at the same five minutes, the 29' one for the opposition, all for different players, and no sending-off. -1 (sent off): the second yellow in `20261227-113627`, replayed by Paul, who saw the red card | 2026-12-27 |
 
 ## Observations, not yet verified
 
@@ -281,7 +281,11 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
 - `runs/fouls/20261227-113627/`, 27 Dec 2026, the rest of the run (3 matches,
   30 fouls, 7 bookings). **A second booking** at 90' in the second match: the
   bot's #7, booked at 11', went 1 -> 2 at +96, and `$C0FA84`, which is 1 for
-  every other booking, was 3. By the rules that is a sending-off, but the bot
+  every other booking, was 3. The bot
   took the stoppage for full time (fixed since) and restarted before it could
-  be seen. `foul023.uss` holds the moment; not yet checked on screen.
+  be seen. Paul replayed it from `foul023.uss` (`runs/fouls/20261227-120456/`)
+  and saw the red card on screen. By the time the free kick was
+  ready #7's value was **-1**: sent off. His record stays in the table, walking
+  at (519, 421), so code that counts players has to skip -1. The squad list
+  copy says 2. `$C0FA84` = 2 may be a straight red (a guess).
   A straight red has still not come up.

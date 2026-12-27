@@ -99,4 +99,6 @@ def test_opponents_are_the_other_half_of_the_table_without_the_keeper() -> None:
     assert build_state(7, v, "a", BASE, SIZE).teammates == (Point(1, 2),)
     mine = {**v, "team_a.controlled_player_ptr": BASE + SIZE}
     assert build_state(7, mine, "a", BASE, SIZE).teammates == ()
+    sent_off = {**v, "player12.cards": -1}
+    assert build_state(7, sent_off, "a", BASE, SIZE).opponents == ()
     assert build_state(7, v, "b", BASE, SIZE).opponents == (Point(1, 2),)

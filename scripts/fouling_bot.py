@@ -11,7 +11,8 @@ replaces whatever it is showing. Ctrl-C stops early and keeps what was recorded.
 Every foul gets a number and, in runs/fouls/<session>/:
 
 - a line in fouls.csv: match, minute, who gets the free kick, and any card, as
-  the booked player's number and his card value before and after (0 none, 1 yellow);
+  the booked player's number and his card value before and after (0 none,
+  1 yellow, -1 sent off);
 - RAM dumps as play stops and when the free kick is ready;
 - foulNNN.uss, a save state from the moment play stopped. To watch foul 7 again:
 
@@ -155,7 +156,9 @@ class FoulRecorder:
         self._our_player: int | None = None
         self._ours_second: bool | None = None  # are we the second half of the player table?
         self._cards: dict[str, int] = {}  # by "our #3" / "their #11", now
-        self._cards_before: dict[str, int] = {}  # the same when the last foul was written
+        # The same when the last foul was written; None until the match is first seen in
+        # play, because a save state from mid-match starts with cards already given.
+        self._cards_before: dict[str, int] | None = None
         self._open: dict[str, object] | None = None  # the foul whose free kick is not ready yet
 
     def start_match(self, sample: Sample) -> None:
@@ -163,13 +166,16 @@ class FoulRecorder:
         self._write_open()
         self.match += 1
         self._last_phase = None
-        self._cards = self._cards_before = {}
+        self._cards = {}
+        self._cards_before = None
         self._dumps("start", sample.frame, sample.values)
 
     def __call__(self, sample: Sample, side: str) -> None:
         values = sample.values
         phase = values["match.phase"]
         self._cards = self._read_cards(values, side) or self._cards
+        if self._cards_before is None and self._cards:
+            self._cards_before = self._cards
         if phase == PLAY_PHASE:
             self._write_open()
             self._our_player = values.get(f"team_{side}.ctrl_number")
@@ -228,10 +234,11 @@ class FoulRecorder:
         row, self._open = self._open, None
         if row is None:
             return
+        before = self._cards_before or {}
         row["card"] = "; ".join(
-            f"{who}: {self._cards_before.get(who, 0)}->{now}"
+            f"{who}: {before.get(who, 0)}->{now}"
             for who, now in self._cards.items()
-            if now != self._cards_before.get(who, 0)
+            if now != before.get(who, 0)
         )
         self._cards_before = self._cards
         self._writer.writerow([row[c] for c in COLUMNS])
@@ -260,11 +267,14 @@ def describe(row: Mapping[str, object]) -> str:
 
 
 def card_text(card: str) -> str:
-    """The card column in words; a value other than 1 may be the red we look for."""
+    """The card column in words. Any change but 0 to 1 is taken for a red.
+
+    0->-1 would be a straight red, which had not been seen when this was written.
+    """
     if not card:
         return ""
     yellow = all(change.endswith(": 0->1") for change in card.split("; "))
-    return f"  {'YELLOW' if yellow else 'NEW CARD VALUE, maybe RED'}: {card}"
+    return f"  {'YELLOW' if yellow else 'RED'}: {card}"
 
 
 class FullTime:

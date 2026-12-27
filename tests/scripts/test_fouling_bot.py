@@ -136,22 +136,24 @@ def test_names_the_booked_player_once_and_resets_between_matches(tmp_path: Path)
     cards = {"player02.cards": 1}
     for n, phase in enumerate([13, 102, 100, 13, 102, 100]):
         play(2 + n, phase)
-    cards = {"player02.cards": 2, "player21.cards": 1}
+    cards = {"player02.cards": -1, "player21.cards": 1}
     for n, phase in enumerate([13, 102]):
         play(10 + n, phase)
     rec.start_match(sample(20, 102))
-    cards = {"player02.cards": 1}
-    for n, phase in enumerate([100, 7, 102]):
-        play(21 + n, phase)
+    cards = {"player05.cards": 1}  # booked before the save state was made
+    play(21, 100)
+    cards["player02.cards"] = 1
+    for n, phase in enumerate([7, 102]):
+        play(22 + n, phase)
     rec.close()
     assert [r["card"] for r in rows(tmp_path)] == [
         "our #3: 0->1",
         "",
-        "our #3: 1->2; their #11: 0->1",
+        "our #3: 1->-1; their #11: 0->1",
         "our #3: 0->1",
     ]
     assert lines[0].endswith("(free kick)  YELLOW: our #3: 0->1")
-    assert "maybe RED" in lines[2]
+    assert "  RED: our #3: 1->-1" in lines[2]
 
 
 def test_ignores_throw_ins_but_keeps_unknown_codes(tmp_path: Path) -> None:

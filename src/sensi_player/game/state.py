@@ -27,6 +27,7 @@ from sensi_player.game.restarts import (
 __all__ = ["PLAY_PHASE", "GameState", "Point", "build_state", "game_minute"]
 
 PLAYERS_PER_TEAM = 11
+SENT_OFF = -1  # playerNN.cards once a man is off; his record stays in the table
 
 
 @dataclass(frozen=True)
@@ -188,10 +189,15 @@ def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | Non
 
 
 def _outfield(values: Mapping[str, int], my_record: int | None, ours: bool) -> tuple[Point, ...]:
-    """Outfield players in our player's half of the table, without him, or in the other half."""
+    """Outfield players in our player's half of the table, without him, or in the other half.
+
+    Leaves out men who were sent off: their records stay, with a position off
+    to the side.
+    """
     if my_record is None:
         return ()
     keeper = 0 if (my_record < PLAYERS_PER_TEAM) == ours else PLAYERS_PER_TEAM
     records = range(keeper + 1, keeper + PLAYERS_PER_TEAM)
     names = [f"player{k:02d}" for k in records if k != my_record]
+    names = [n for n in names if values.get(f"{n}.cards") != SENT_OFF]
     return tuple(Point(values[f"{n}.x"], values[f"{n}.y"]) for n in names if f"{n}.x" in values)
