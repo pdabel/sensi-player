@@ -101,6 +101,12 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     p.add_argument("--state", default="kickoff", help="save state each match starts from")
     p.add_argument("--matches", type=int, default=3)
     p.add_argument("--slide-range", type=float, default=FoulerConfig.slide_range)
+    p.add_argument(
+        "--style",
+        choices=("last-man", "anywhere"),
+        default="last-man",
+        help="last-man: near our goal foul only as the last defender, for a red card",
+    )
     p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
     p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
     p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for kick-off")
@@ -354,7 +360,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 recorder.start_match(sample)
                 sm.kick_off(client, PLAY_PHASE, is_alive=alive)
                 before = recorder.count
-                bot = Fouler(FoulerConfig(slide_range=args.slide_range))
+                bot = Fouler(
+                    FoulerConfig(slide_range=args.slide_range, last_man=args.style == "last-man")
+                )
                 print(f"Match {n} of {args.matches} has kicked off.")
                 finished = play_match(client, bot, recorder, ram_map, alive)
                 print(f"Match {n}: {bot.slides} slides, {recorder.count - before} fouls.")

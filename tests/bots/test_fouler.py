@@ -70,6 +70,33 @@ def test_chases_the_ball_when_opponents_are_not_sampled() -> None:
     assert Fouler().decide(replace(BASE, me=None, my_record=None)) == NEUTRAL
 
 
+def test_does_not_slide_while_the_ball_is_loose() -> None:
+    loose = replace(BASE, me=Point(300, 375), ball=Point(300, 430))
+    assert Fouler().decide(loose) == Joystick(down=True)
+
+
+def test_last_man_waits_until_no_team_mate_is_goal_side() -> None:
+    config = FoulerConfig(last_man=True)
+    # Our goal is the bottom one here, 200 units past the man.
+    clear = replace(
+        BASE,
+        me=Point(300, 475),
+        ball=Point(300, 506),
+        opponents=(Point(300, 500),),
+        own_goal=Point(304, 698),
+        attack_goal=Point(304, 49),
+        teammates=(Point(100, 400),),
+    )
+    assert Fouler(config).decide(clear) == SLIDE
+    covered = replace(clear, teammates=(Point(100, 600),))
+    assert not Fouler(config).decide(covered).fire
+    assert Fouler().decide(covered) == SLIDE
+    in_box = replace(clear, me=Point(300, 600), ball=Point(300, 631), opponents=(Point(300, 625),))
+    assert not Fouler(config).decide(in_box).fire
+    upfield = replace(covered, own_goal=Point(304, 900))
+    assert Fouler(config).decide(upfield) == SLIDE
+
+
 def test_catches_and_slides_into_a_dribbling_man() -> None:
     """Toy pursuit: he runs across at 1 unit a frame, we run at 1.3."""
     bot, me, man = Fouler(), Point(200, 200), Point(300, 400)

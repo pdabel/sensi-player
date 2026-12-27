@@ -62,6 +62,7 @@ class GameState:
     restart: RestartKind | None = None  # while play is stopped: what restart comes next
     restart_ours: bool | None = None  # during phase 102: True if we take it; None if unknown
     opponents: tuple[Point, ...] = ()  # their outfield players; empty if not sampled
+    teammates: tuple[Point, ...] = ()  # our outfield players without me; empty if not sampled
 
     @property
     def in_play(self) -> bool:
@@ -145,7 +146,8 @@ def build_state(
         minute=game_minute(values),
         restart=_restart(values),
         restart_ours=_restart_ours(values, human_side),
-        opponents=_opponents(values, my_record),
+        opponents=_outfield(values, my_record, ours=False),
+        teammates=_outfield(values, my_record, ours=True),
     )
 
 
@@ -185,10 +187,11 @@ def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | Non
     return Point(values[f"{name}.x"], values[f"{name}.y"])
 
 
-def _opponents(values: Mapping[str, int], my_record: int | None) -> tuple[Point, ...]:
-    """Outfield players in the half of the table that our player is not in."""
+def _outfield(values: Mapping[str, int], my_record: int | None, ours: bool) -> tuple[Point, ...]:
+    """Outfield players in our player's half of the table, without him, or in the other half."""
     if my_record is None:
         return ()
-    keeper = PLAYERS_PER_TEAM if my_record < PLAYERS_PER_TEAM else 0
-    names = [f"player{k:02d}" for k in range(keeper + 1, keeper + PLAYERS_PER_TEAM)]
+    keeper = 0 if (my_record < PLAYERS_PER_TEAM) == ours else PLAYERS_PER_TEAM
+    records = range(keeper + 1, keeper + PLAYERS_PER_TEAM)
+    names = [f"player{k:02d}" for k in records if k != my_record]
     return tuple(Point(values[f"{n}.x"], values[f"{n}.y"]) for n in names if f"{n}.x" in values)
