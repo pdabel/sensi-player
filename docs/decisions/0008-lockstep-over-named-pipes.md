@@ -33,6 +33,9 @@ has Lua's `io` library (`LUA_UNSAFE`), which can open a named pipe like a file.
 
 - No C patch and no rebuild. If the pipe becomes the bottleneck, something
   faster can replace it behind the `Stepper` protocol.
+- The patched FS-UAE sometimes crashes while loading its startup script (2 of 8
+  started together on Paul's Mac). `SensiEnv` starts another one, up to four
+  times, and an emulator lost mid-match only cuts that episode short.
 - If Python dies the pipe closes and the emulator exits, so none are left over.
 - macOS and Linux only: Windows has no named pipes of this kind.
 - Fast timing is not quite a real A500. `scripts/speed_test.py` plays the same

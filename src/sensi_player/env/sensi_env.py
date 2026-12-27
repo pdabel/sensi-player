@@ -21,7 +21,7 @@ import numpy as np
 from sensi_player.bridge.client import Sample
 from sensi_player.bridge.joystick import NEUTRAL
 from sensi_player.bridge.launcher import LaunchConfig
-from sensi_player.bridge.stepper import PipeStepper, Stepper
+from sensi_player.bridge.stepper import PipeStepper, Stepper, StepperError
 from sensi_player.bridge.watch import WatchEntry
 from sensi_player.env.actions import ACTION_COUNT, action_to_stick
 from sensi_player.env.observation import LIMIT, OBSERVATION_SIZE, FloatArray, observe
@@ -34,6 +34,9 @@ MARKER_FIELD = "score.team_a"  # only a goal writes it, so a restore is easy to 
 HALF_ENDS = (45, 90)  # game minutes
 # Phase 101 lasts a frame or two at any stoppage but hundreds at the end of a half.
 HALF_OVER_DECISIONS = 3
+# The patched FS-UAE now and then crashes while it loads its Lua script (2 of 8
+# started together on Paul's Mac, 27 Dec 2026), so a failed start gets more tries.
+START_ATTEMPTS = 4
 
 
 @dataclass(frozen=True)
@@ -82,13 +85,9 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
         self, *, seed: int | None = None, options: dict[str, Any] | None = None
     ) -> tuple[FloatArray, dict[str, Any]]:
         super().reset(seed=seed)
-        if self._stepper is None:
-            self._stepper = self._make_stepper()
         state = self._states[int(self.np_random.integers(len(self._states)))]
-        sample = self._stepper.load_state(state)
         idle = int(self.np_random.integers(self._config.jitter_frames + 1))
-        if idle:
-            sample = self._stepper.step(NEUTRAL, idle)
+        sample = self._start_match(state, idle)
         self._view = self._look(sample)
         self._rewards = RewardTracker(self._config.weights)
         self._steps = 0
@@ -100,7 +99,14 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
             raise RuntimeError("call reset() before step()")
         before = self._view
         stick = action_to_stick(int(action), before.side)
-        now = self._look(self._stepper.step(stick, self._config.frames_per_step))
+        try:
+            sample = self._stepper.step(stick, self._config.frames_per_step)
+        except StepperError as exc:
+            # One dead emulator must not end days of training: cut the episode
+            # short, and the next reset starts another.
+            self.close()
+            return observe(before), 0.0, False, True, {"emulator_lost": str(exc)}
+        now = self._look(sample)
         parts = self._rewards.score(before, now)
         self._view = now
         self._steps += 1
@@ -119,6 +125,20 @@ class SensiEnv(gym.Env[FloatArray, np.int64]):
             self._stepper.close()
             self._stepper = None
         self._view = None
+
+    def _start_match(self, state: Path, idle: int) -> Sample:
+        """Restore ``state`` and wait ``idle`` frames, in a new emulator if need be."""
+        for attempt in range(1, START_ATTEMPTS + 1):
+            try:
+                if self._stepper is None:
+                    self._stepper = self._make_stepper()
+                sample = self._stepper.load_state(state)
+                return self._stepper.step(NEUTRAL, idle) if idle else sample
+            except StepperError:
+                self.close()
+                if attempt == START_ATTEMPTS:
+                    raise
+        raise AssertionError("unreachable")
 
     def _look(self, sample: Sample) -> MatchView:
         return self._views.build(sample.frame, sample.values)

@@ -9,8 +9,9 @@ from gymnasium.utils.env_checker import check_env
 
 from sensi_player.bridge.client import Sample
 from sensi_player.bridge.joystick import NEUTRAL, Joystick
+from sensi_player.bridge.stepper import StepperError
 from sensi_player.env.actions import action_index
-from sensi_player.env.sensi_env import EnvConfig, SensiEnv
+from sensi_player.env.sensi_env import START_ATTEMPTS, EnvConfig, SensiEnv
 from sensi_player.game.ram_map import load_ram_map
 
 Rows = Callable[..., dict[str, int]]
@@ -121,3 +122,46 @@ def test_step_limit_truncates(match_row: Rows) -> None:
 def test_step_before_reset(match_row: Rows) -> None:
     with pytest.raises(RuntimeError, match="reset"):
         make(FakeStepper(match_row())).step(np.int64(0))
+
+
+class DyingStepper(FakeStepper):
+    def step(self, stick: Joystick, frames: int) -> Sample:
+        raise StepperError("FS-UAE exited with code -11")
+
+
+def test_a_failed_start_is_tried_again(match_row: Rows) -> None:
+    starts: list[int] = []
+
+    def start() -> FakeStepper:
+        starts.append(1)
+        if len(starts) < 3:
+            raise StepperError("FS-UAE exited with code -10")
+        return FakeStepper(match_row())
+
+    SensiEnv(start, [STATE], load_ram_map()).reset(seed=0)
+    assert len(starts) == 3
+
+
+def test_gives_up_when_it_never_starts() -> None:
+    starts: list[int] = []
+
+    def start() -> FakeStepper:
+        starts.append(1)
+        raise StepperError("no")
+
+    with pytest.raises(StepperError):
+        SensiEnv(start, [STATE], load_ram_map()).reset(seed=0)
+    assert len(starts) == START_ATTEMPTS
+
+
+def test_an_emulator_lost_mid_match_ends_the_episode_only(match_row: Rows) -> None:
+    dying, healthy = DyingStepper(match_row()), FakeStepper(match_row())
+    steppers = iter([dying, healthy])
+    env = SensiEnv(lambda: next(steppers), [STATE], load_ram_map(), EnvConfig(jitter_frames=0))
+    env.reset(seed=0)
+    obs, reward, terminated, truncated, info = env.step(np.int64(0))
+    assert env.observation_space.contains(obs)
+    assert (reward, terminated, truncated) == (0.0, False, True) and "emulator_lost" in info
+    assert dying.closed
+    env.reset()
+    assert env.step(np.int64(0))[3] is False
