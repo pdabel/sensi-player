@@ -262,3 +262,12 @@ CSV of about 18,500 frames (50 Hz) of an ordinary match.
   `controlled_player_ptr` names the keeper only from his catch, or a goal
   kick, until he plays the ball, never in open play (phase 100). To see it,
   pass back with `ram_probe.py --csv` running.
+- `runs/fouls/20261227-113627/`, 27 Dec 2026, first match and a half of a
+  second bot run: two more yellow cards at +96, #8 at 90' in the first match
+  (Paul saw that one on screen) and #7 at 11' in the second. The bot printed
+  the first as unknown and the second one foul late, because it asked the
+  controlled player's pointer whose man it was and that is null during
+  stoppages. It also took the long carded stoppage at 90' for full time.
+  New free kick codes: 10 (272, 504) and 12 (128, 596), both towards the
+  bottom goal. Together with 7 and 11 they may run from the attackers' left
+  to their right; 8 and 9 have not been seen.

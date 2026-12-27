@@ -147,6 +147,7 @@ class FoulRecorder:
         self._writer.writerow(COLUMNS)
         self._last_phase: int | None = None
         self._our_player: int | None = None
+        self._ours_second: bool | None = None  # are we the second half of the player table?
         self._cards: dict[str, int] = {}  # by "our #3" / "their #11", now
         self._cards_before: dict[str, int] = {}  # the same when the last foul was written
         self._open: dict[str, object] | None = None  # the foul whose free kick is not ready yet
@@ -175,11 +176,13 @@ class FoulRecorder:
 
     def _read_cards(self, values: Mapping[str, int], side: str) -> dict[str, int]:
         ctrl = values[f"team_{side}.controlled_player_ptr"]
-        if ctrl == 0:
+        if ctrl != 0:  # it is null through most stoppages, just when cards are given
+            self._ours_second = ctrl >= self.other_half_ptr
+        if self._ours_second is None:
             return {}
         cards = {}
         for k in range(2 * PLAYERS_PER_TEAM):
-            ours = (k >= PLAYERS_PER_TEAM) == (ctrl >= self.other_half_ptr)
+            ours = (k >= PLAYERS_PER_TEAM) == self._ours_second
             who = f"{'our' if ours else 'their'} #{values[f'player{k:02d}.number']}"
             cards[who] = values[f"player{k:02d}.cards"]
         return cards

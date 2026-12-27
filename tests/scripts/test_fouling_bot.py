@@ -127,6 +127,8 @@ def test_names_the_booked_player_once_and_resets_between_matches(tmp_path: Path)
     def play(frame: int, phase: int) -> None:
         s = sample(frame, phase)
         s.values.update(cards)
+        if phase != 100:
+            s.values["team_a.controlled_player_ptr"] = 0  # as in the game's stoppages
         rec(s, "a")
 
     rec.start_match(sample(0, 102))
@@ -208,7 +210,9 @@ def test_full_time_needs_play_to_stay_stopped_after_ninety() -> None:
     assert not over(sample(1, 13, minute=90).values)
     assert not over(sample(1, 100, minute=90).values)
     assert not over(sample(1, 13, minute=90).values)
-    clock.t = 13
+    clock.t = 15  # a card at 90' keeps play stopped for up to 10 s
+    assert not over(sample(1, 13, minute=90).values)
+    clock.t = 20
     assert over(sample(1, 13, minute=90).values)
 
 
