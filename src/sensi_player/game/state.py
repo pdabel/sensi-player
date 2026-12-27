@@ -61,6 +61,7 @@ class GameState:
     minute: int | None = None  # game minutes on the match clock, 0..90; None if not sampled
     restart: RestartKind | None = None  # while play is stopped: what restart comes next
     restart_ours: bool | None = None  # during phase 102: True if we take it; None if unknown
+    opponents: tuple[Point, ...] = ()  # their outfield players; empty if not sampled
 
     @property
     def in_play(self) -> bool:
@@ -144,6 +145,7 @@ def build_state(
         minute=game_minute(values),
         restart=_restart(values),
         restart_ours=_restart_ours(values, human_side),
+        opponents=_opponents(values, my_record),
     )
 
 
@@ -181,3 +183,12 @@ def _own_keeper(values: Mapping[str, int], my_record: int | None) -> Point | Non
     if f"{name}.x" not in values:
         return None
     return Point(values[f"{name}.x"], values[f"{name}.y"])
+
+
+def _opponents(values: Mapping[str, int], my_record: int | None) -> tuple[Point, ...]:
+    """Outfield players in the half of the table that our player is not in."""
+    if my_record is None:
+        return ()
+    keeper = PLAYERS_PER_TEAM if my_record < PLAYERS_PER_TEAM else 0
+    names = [f"player{k:02d}" for k in range(keeper + 1, keeper + PLAYERS_PER_TEAM)]
+    return tuple(Point(values[f"{n}.x"], values[f"{n}.y"]) for n in names if f"{n}.x" in values)

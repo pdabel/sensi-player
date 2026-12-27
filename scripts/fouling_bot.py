@@ -1,0 +1,340 @@
+"""Let a bot foul everyone and record every foul, to find yellow and red cards in RAM.
+
+    python scripts/fouling_bot.py --fs-uae ~/fs-uae/fs-uae
+
+FS-UAE boots, the bot starts from states/kickoff.uss (make it with
+save_state.py) and slides into the other team until full time, then starts
+again until ``--matches`` are played. Keep your hands off the joystick.
+``--attach`` uses an FS-UAE that is already open; the save state still
+replaces whatever it is showing. Ctrl-C stops early and keeps what was recorded.
+
+Every foul gets a number and, in runs/fouls/<session>/:
+
+- a line in fouls.csv: match, minute, who gets the free kick, our player's number;
+- RAM dumps as play stops and when the free kick is ready;
+- foulNNN.uss, a save state from the moment play stopped. To see whether foul
+  7 drew a card, watch it again:
+
+    python scripts/start_match.py --fs-uae ~/fs-uae/fs-uae --no-kick-off \\
+        --jitter 0 --state runs/fouls/<session>/foul007.uss
+
+About 2 MB per foul plus the save state. They hold the game's code, so they
+stay in runs/.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import csv
+import os
+import random
+import sys
+import time
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
+from pathlib import Path
+from typing import Protocol
+
+import ball_chaser as bc
+import demo
+import restart_log as rl
+import start_match as sm
+
+from sensi_player.bots.fouler import Fouler, FoulerConfig
+from sensi_player.bridge.client import BridgeClient, Sample
+from sensi_player.bridge.joystick import Joystick
+from sensi_player.bridge.launcher import REPO_ROOT
+from sensi_player.bridge.lua_shell import DEFAULT_HOST, DEFAULT_PORT, LuaShell, LuaShellError
+from sensi_player.bridge.states import state_path
+from sensi_player.bridge.watch import WatchEntry, write_watch
+from sensi_player.game.clock import game_minute
+from sensi_player.game.ram_map import MemoryRegion, RamMap, load_ram_map
+from sensi_player.game.restarts import (
+    PLAY_PHASE,
+    READY_PHASE,
+    STOPPING_PHASE,
+    RestartKind,
+    restart_kind,
+    restart_side,
+)
+from sensi_player.game.state import build_state
+
+# Unknown codes count too: a sending-off may turn out to have its own.
+FOUL_KINDS = (RestartKind.FREE_KICK, RestartKind.PENALTY, RestartKind.UNKNOWN)
+COLUMNS = [
+    "foul",
+    "match",
+    "frame",
+    "minute",
+    "code",
+    "free_kick_to",
+    "our_player",
+    "x",
+    "y",
+    "stop_dump",
+    "ready_dump",
+    "state",
+]
+
+
+class FoulClient(rl.Dumper, Protocol):
+    def save_state(self, path: Path) -> None: ...
+
+
+class PlayClient(Protocol):
+    def snapshot(self) -> Sample | None: ...
+
+    def set_joystick(self, stick: Joystick) -> None: ...
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument(
+        "--fs-uae",
+        type=Path,
+        default=Path(os.environ.get("SENSI_FS_UAE", "fs-uae")),
+        help="Lua-patched fs-uae binary (default: $SENSI_FS_UAE, else fs-uae on PATH)",
+    )
+    p.add_argument("--attach", action="store_true", help="use an FS-UAE that is already open")
+    p.add_argument("--state", default="kickoff", help="save state each match starts from")
+    p.add_argument("--matches", type=int, default=3)
+    p.add_argument("--slide-range", type=float, default=FoulerConfig.slide_range)
+    p.add_argument("--config", type=Path, default=REPO_ROOT / "configs" / "sensi.fs-uae")
+    p.add_argument("--ram-map", type=Path, default=REPO_ROOT / "configs" / "ram_map.yaml")
+    p.add_argument("--timeout", type=float, default=300.0, help="seconds to wait for kick-off")
+    p.add_argument("--session", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
+    p.add_argument("--host", default=DEFAULT_HOST)
+    p.add_argument("--port", type=int, default=DEFAULT_PORT)
+    return p.parse_args(argv)
+
+
+def watch_entries(ram_map: RamMap) -> list[WatchEntry]:
+    """What the ball chaser and restart log read, plus every player's position."""
+    chosen = {e.name: e for e in [*bc.watch_entries(ram_map), *rl.watch_entries(ram_map)]}
+    for f in ram_map.fields:
+        if f.name.startswith("player"):
+            chosen[f.name] = WatchEntry(f.name, f.addr, f.type, f.ptr)
+    return list(chosen.values())
+
+
+class FoulRecorder:
+    """Saves the state and RAM as a foul stops play, and RAM again at the free kick.
+
+    The card is presumably shown in between, so the two dumps should differ in
+    it; if the game books the player on the foul itself, the ready dump of the
+    foul before is the one to compare with.
+    """
+
+    def __init__(
+        self,
+        client: FoulClient,
+        folder: Path,
+        regions: Sequence[MemoryRegion],
+        report: Callable[[str], None] = print,
+    ) -> None:
+        self.client = client
+        self.folder = folder
+        self.report = report
+        self.match = 0
+        self.count = 0
+        self._dumps = rl.StoppageDumps(client, folder, regions)
+        self._file = (folder / "fouls.csv").open("w", newline="")
+        self._writer = csv.writer(self._file)
+        self._writer.writerow(COLUMNS)
+        self._last_phase: int | None = None
+        self._our_player: int | None = None
+        self._open: dict[str, object] | None = None  # the foul whose free kick is not ready yet
+
+    def start_match(self, sample: Sample) -> None:
+        """Dump RAM before any foul, when nobody can have a card."""
+        self._write_open()
+        self.match += 1
+        self._last_phase = None
+        self._dumps("start", sample.frame, sample.values)
+
+    def __call__(self, sample: Sample, side: str) -> None:
+        values = sample.values
+        phase = values["match.phase"]
+        if phase == PLAY_PHASE:
+            self._write_open()
+            self._our_player = values.get(f"team_{side}.ctrl_number")
+        moment = rl.dump_moment(self._last_phase, phase)
+        self._last_phase = phase
+        if moment == "stop" and restart_kind(phase) in FOUL_KINDS:
+            self._stop(sample, phase)
+        elif moment == "ready" and self._open is not None:
+            self._ready(sample, side)
+
+    def _stop(self, sample: Sample, code: int) -> None:
+        self._write_open()
+        self.count += 1
+        state = state_path(self.folder / f"foul{self.count:03d}")
+        self.client.save_state(state)
+        label = self._dumps("stop", sample.frame, sample.values)
+        minute = game_minute(sample.values)
+        self._open = {
+            "foul": self.count,
+            "match": self.match,
+            "frame": sample.frame,
+            "minute": "" if minute is None else minute,
+            "code": code,
+            "free_kick_to": "",
+            "our_player": "" if self._our_player is None else self._our_player,
+            "x": sample.values["ball.x"],
+            "y": sample.values["ball.y"],
+            "stop_dump": label,
+            "ready_dump": "",
+            "state": state.name,
+        }
+
+    def _ready(self, sample: Sample, side: str) -> None:
+        assert self._open is not None
+        taker = restart_side(sample.values)
+        self._open["ready_dump"] = self._dumps("ready", sample.frame, sample.values)
+        if taker is not None:
+            self._open["free_kick_to"] = "us" if taker == side else "them"
+        self._write_open()
+
+    def _write_open(self) -> None:
+        row, self._open = self._open, None
+        if row is None:
+            return
+        self._writer.writerow([row[c] for c in COLUMNS])
+        self._file.flush()
+        self.report(describe(row))
+
+    def missing_states(self) -> list[str]:
+        names = [f"foul{n:03d}.uss" for n in range(1, self.count + 1)]
+        return [n for n in names if not (self.folder / n).is_file()]
+
+    def close(self) -> None:
+        self._write_open()
+        self._dumps.close()
+        self._file.close()
+
+
+def describe(row: Mapping[str, object]) -> str:
+    who = {
+        "them": f"our #{row['our_player']} fouled them",
+        "us": "they fouled us",
+        "": "free kick side unknown",
+    }[str(row["free_kick_to"])]
+    kind = restart_kind(int(str(row["code"]))).value
+    return f"Foul {row['foul']}: match {row['match']}, {row['minute']}', {who} ({kind})"
+
+
+class FullTime:
+    """True once the match is over; the same two signs demo.py stops on."""
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self.clock = clock
+        self._stopped_since: float | None = None
+
+    def __call__(self, values: Mapping[str, int]) -> bool:
+        minute, phase = game_minute(values), values["match.phase"]
+        if minute is None or minute < demo.FULL_TIME_MINUTE or phase == PLAY_PHASE:
+            self._stopped_since = None
+            return False
+        if self._stopped_since is None:
+            self._stopped_since = self.clock()
+        stopped_s = self.clock() - self._stopped_since
+        # A stoppage passes through 101 for a frame or two, so it has to last.
+        limit = 1.0 if phase == STOPPING_PHASE else demo.FULL_TIME_STOPPED_S
+        return stopped_s >= limit
+
+
+def play_match(
+    client: PlayClient,
+    bot: Fouler,
+    recorder: Callable[[Sample, str], None],
+    ram_map: RamMap,
+    is_alive: Callable[[], bool] = lambda: True,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+) -> bool:
+    """Foul until full time; False if the emulator went away first."""
+    if ram_map.player_base is None:
+        raise ValueError("RAM map has no player table base")
+    over = FullTime(clock)
+    last_stick: Joystick | None = None
+    last_frame = -1
+    while is_alive():
+        sample = client.snapshot()
+        if sample is None or sample.frame == last_frame:
+            sleep(bc.POLL_S)
+            continue
+        last_frame = sample.frame
+        if over(sample.values):
+            return True
+        try:
+            side = bc.human_side(sample)
+        except RuntimeError:  # between halves neither team may be ours for a moment
+            sleep(bc.POLL_S)
+            continue
+        recorder(sample, side)
+        state = build_state(
+            sample.frame, sample.values, side, ram_map.player_base, ram_map.player_record_size
+        )
+        stick = bot.decide(state)
+        if stick != last_stick:
+            client.set_joystick(stick)
+            last_stick = stick
+        sleep(bc.POLL_S)
+    return False
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    ram_map = load_ram_map(args.ram_map)
+    state = state_path(args.state)
+    if not state.is_file():
+        raise SystemExit(f"{state} not found. Make it once with scripts/save_state.py.")
+    folder = REPO_ROOT / "runs" / "fouls" / args.session
+    state_path(folder / "foul001")  # refuses a path with spaces now, not at the first foul
+    proc = None if args.attach else demo.start_emulator(args)
+
+    def alive() -> bool:
+        return proc is None or proc.poll() is None
+
+    entries = watch_entries(ram_map)
+    watch = write_watch(entries, REPO_ROOT / "runs" / "fouls_watch.txt")
+    with LuaShell.connect(args.host, args.port) as shell:
+        client = BridgeClient(shell)
+        client.load_bridge(bc.BRIDGE_LUA)
+        client.load_watch(watch, entries)
+        recorder = FoulRecorder(client, folder, ram_map.regions)
+        print(f"Recording fouls to {folder}. Hands off the joystick; Ctrl-C stops.")
+        try:
+            for n in range(1, args.matches + 1):
+                sm.restore(client, state, sm.JITTER_FRAMES, random.Random())
+                sm.wait_for_phase(client, READY_PHASE, args.timeout, is_alive=alive)
+                sample = client.snapshot()
+                assert sample is not None  # wait_for_phase just read one
+                recorder.start_match(sample)
+                sm.kick_off(client, PLAY_PHASE, is_alive=alive)
+                before = recorder.count
+                bot = Fouler(FoulerConfig(slide_range=args.slide_range))
+                print(f"Match {n} of {args.matches} has kicked off.")
+                finished = play_match(client, bot, recorder, ram_map, alive)
+                print(f"Match {n}: {bot.slides} slides, {recorder.count - before} fouls.")
+                if not finished:
+                    break
+        except KeyboardInterrupt:
+            print("\nStopped.")
+        except (OSError, LuaShellError) as exc:
+            print(f"Stopped early: {exc}")
+        finally:
+            with contextlib.suppress(OSError, LuaShellError):
+                client.release()
+            recorder.close()
+    print(f"{recorder.count} fouls recorded in {folder / 'fouls.csv'}")
+    if missing := recorder.missing_states():
+        print(f"No save state was written for: {', '.join(missing)}")
+    if proc is not None and alive():
+        print("FS-UAE stays open; close it when you are done.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
