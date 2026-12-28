@@ -9,11 +9,13 @@ well a policy does here says nothing about the real game.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
 from sensi_player.bridge.client import Sample
 from sensi_player.bridge.joystick import Joystick
+from sensi_player.env.slides import slide_fields
 from sensi_player.game.match_view import (
     GOAL_HALF_WIDTH,
     HALF_LENGTH,
@@ -29,7 +31,8 @@ RUN = 1.6  # pitch units per frame
 KICK = 6.0
 ROLL = 0.97  # share of its speed the ball keeps each frame
 REACH = 8.0  # pitch units
-KEEPER_REACH = 60.0
+PAUSE = 50  # frames; every stoppage is followed by a kick-off for us
+KEEPER_REACH = 12.0  # to each side; he stands still in the middle
 STRIKER = 10  # the only man of ours who moves
 THEIR_KEEPER = PLAYERS_PER_TEAM
 A_BLOCK, B_BLOCK = 0x1000, 0x2000  # any two different pointers will do
@@ -42,12 +45,15 @@ class ToyMatch:
         assert ram_map.player_base is not None
         base, size = ram_map.player_base, ram_map.player_record_size
         self._records = [base + k * size for k in range(2 * PLAYERS_PER_TEAM)]
-        self._names = {f.addr: f.name for f in view_fields(ram_map) if f.ptr is None}
-        self._zero = {f.name: 0 for f in view_fields(ram_map)}
+        fields = view_fields(ram_map) + slide_fields(ram_map)
+        self._names = {f.addr: f.name for f in fields if f.ptr is None}
+        self._zero = {f.name: 0 for f in fields}
         self._frame = 0
+        self._stopped = 0  # frames since play stopped
         self._kick_off()
 
     def _kick_off(self) -> None:
+        self._stopped = 0
         self._row = dict(self._zero)
         self._row |= {
             "team_a.human_flag": 1,
@@ -76,7 +82,13 @@ class ToyMatch:
 
     def load_state(self, path: Path) -> Sample:
         self._kick_off()
+        if path.is_file():
+            saved = json.loads(path.read_text())
+            self._row, self._ball, self._speed, self._me = saved
         return self._sample()
+
+    def save_state(self, path: Path) -> None:
+        path.write_text(json.dumps([self._row, self._ball, self._speed, self._me]))
 
     def write_words(self, words: Mapping[int, int]) -> None:
         for addr, value in words.items():
@@ -91,6 +103,13 @@ class ToyMatch:
     def _one_frame(self, stick: Joystick) -> None:
         self._frame += 1
         phase = self._row["match.phase"]
+        if phase == STOPPING_PHASE:
+            self._stopped += 1
+            if self._stopped > PAUSE:
+                scores = {k: v for k, v in self._row.items() if k.startswith("score.")}
+                self._kick_off()
+                self._row |= scores
+            return
         if phase == READY_PHASE and stick.fire:
             self._row["match.phase"] = PLAY_PHASE
         elif phase != PLAY_PHASE:

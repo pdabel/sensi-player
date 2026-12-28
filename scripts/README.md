@@ -12,7 +12,7 @@
 - `speed_test.py`: how fast the game runs for training on this machine, with 1 to 8 emulators at once. Needs `states/kickoff.uss`, and makes `states/kickoff_fast.uss` from it for fast timing; about five minutes. Saves `runs/speed/<time>.json`.
 - `train.py`: train the bot; the same command starts it and carries on after a stop. Ctrl-C saves. Results and `progress.html` go in `runs/train/<run>/`. `--toy` tries the learning without the game. See `docs/training.md`.
 - `watch_bot.py`: watch the bot play in a window, now or at any numbered snapshot (`--save 12`, 0 is untrained), or count its goals with `--fast`. `--list` shows the snapshots.
-- `make_states.py` (milestone 3): build the pool of save states used by `SensiEnv.reset()`.
+- `make_states.py`: play the computer and save the match every few seconds, in `states/moments/`, for lesson 2 to start its tries from.
 
 ## Finding an address with ram_search.py
 

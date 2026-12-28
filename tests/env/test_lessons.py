@@ -51,11 +51,25 @@ def test_clears_all_eleven_and_none_of_ours(match_row: Rows, name: str) -> None:
     assert all(m.at.x == ASIDE_X and m.at.y < 0 for m in after.them)
     assert len({m.at for m in after.them}) == 11
 
+    words = Clearing(ram, views).words(row, staying=4)
+    after = views.build(0, {**row, **{names[a]: v for a, v in words.items()}})
+    assert after.them[:4] == before.them[:4]  # their keeper and the first three defenders
+    assert all(m.at.x == ASIDE_X for m in after.them[4:])
+
 
 def test_the_keeper_saves_unless_he_is_cleared() -> None:
     assert play_out(toy(EMPTY_GOAL), SHOOT)["outcome"] == "goal"
-    guarded = replace(EMPTY_GOAL, clear_opponents=False)
+    guarded = replace(EMPTY_GOAL, opponents=(11,))
     assert play_out(toy(guarded), SHOOT)["outcome"] == "out"
+
+
+def test_the_number_of_opponents_is_drawn_for_each_try() -> None:
+    env = toy(replace(EMPTY_GOAL, opponents=(1, 4)))
+    env.reset(seed=0)
+    assert {env.reset()[1]["opponents"] for _ in range(30)} == {1, 4}
+    env.set_opponents([7])
+    assert env.reset()[1]["opponents"] == 7
+    assert play_out(env, SHOOT)["opponents"] == 7
 
 
 def test_other_endings() -> None:

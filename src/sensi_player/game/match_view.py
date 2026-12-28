@@ -94,6 +94,7 @@ class MatchView:
     we_touched_last: bool | None  # None before anyone has touched the ball
     restart: RestartKind | None  # while play is stopped: the restart being set up
     restart_ours: bool | None  # who takes it, once it is ready (phase 102)
+    our_last_toucher: int | None = None  # index in ``us``; None if it was one of theirs
 
     @property
     def in_play(self) -> bool:
@@ -152,6 +153,9 @@ class ViewBuilder:
             we_touched_last=None if carrier is None else _in_team(carrier, ours),
             restart=_restart(values, phase),
             restart_ours=_restart_ours(values, phase, side),
+            our_last_toucher=(
+                carrier - ours if carrier is not None and _in_team(carrier, ours) else None
+            ),
         )
 
     def their_records(self, values: Mapping[str, int]) -> range:

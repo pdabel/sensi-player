@@ -1,6 +1,8 @@
 # Training the bot
 
-Lesson 1: score in an empty goal. The other team is kept beside the pitch, and
+## Lesson 1
+
+Score in an empty goal. The other team is kept beside the pitch, and
 a try ends with a goal, when the ball goes out, or after 40 seconds of game time.
 
     pip install -e ".[rl]"
@@ -27,12 +29,44 @@ last leap (or the beginner) by more than luck explains, twice in a row.
 The window runs in exact A500 timing and training in fast timing, so this also
 checks that what it learned carries over.
 
+## Lesson 2: the computer
+
+A try starts at a random moment of a real match and ends with the next goal, or
+after a minute of play. First collect the moments (once, a few minutes), then
+train, starting with what lesson 1 taught:
+
+    python scripts/make_states.py --fs-uae ~/fs-uae/fs-uae --player lesson1
+    python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson1
+
+The opponents come on one by one: nobody at first, then their keeper, the
+defence, midfield and attack. The next man comes on once the bot scored in half
+of its last 100 tries against the current number (decision 0012). A quarter of the
+tries have fewer men than that, so it keeps what it learned.
+
+If it gets stuck at their keeper, give it more chances to score. This collects about 100
+moments with the bot on the ball near their goal, and new tries then start from both
+kinds. Use a new run name, because the snapshots' test changes with the starts:
+
+    python scripts/make_states.py --fs-uae ~/fs-uae/fs-uae --near-goal --player lesson2
+    python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson2 --run lesson2b
+
+Stopping, the chart and the snapshots work the same; add `--run lesson2` to
+`watch_bot.py`, and `--opponents 1` to watch it against their keeper only. A
+snapshot's score is how many of the 40 tries the bot scored in first. Those are
+always against 1, 4, 7 or 11 men, drawn by lot, however far training has got. The exam is 20 whole matches from kick-off:
+
+    python scripts/watch_bot.py --fs-uae ~/fs-uae/fs-uae --run lesson2 --match --fast --tries 20
+
+Leave out `--fast` to watch one in a window.
+
 ## Good to know
 
 - `--copies 4` is the best setting on Paul's Mac; fewer leaves it cooler.
   `--hours 8` makes it stop by itself.
 - Training runs at low priority and keeps the Mac from idle sleep.
 - `--run other-name` starts afresh and keeps the old run.
+- "Scored in 71 of the last 200 tries (12 of 98 against 1)" in lesson 2: the numbers in
+  brackets are the tries against the most men so far. They decide when the next one comes on.
 - `progress.csv` has the numbers during training, between snapshots.
 - `--toy` runs all of this on a crude stand-in pitch, without FS-UAE.
 

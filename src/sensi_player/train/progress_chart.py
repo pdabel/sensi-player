@@ -164,19 +164,24 @@ def _sentence(s: Snapshot) -> str:
     text = f"Snapshot {s.number}, {short(s.decisions)} decisions: {s.goals} of {s.tries} scored"
     if s.goal_seconds is not None:
         text += f", {s.goal_seconds:.0f} s each"
+    if s.conceded:
+        text += f", {s.conceded} conceded"
     return text + (". Leap." if s.leap else ".")
 
 
 def _table(snapshots: Sequence[Snapshot]) -> str:
     rows = []
+    against = any(s.conceded for s in snapshots)
     for s in reversed(snapshots):
         speed = "" if s.goal_seconds is None else f"{s.goal_seconds:.0f} s"
         rows.append(
             f"<tr{' class=leap' if s.leap else ''}><td>{s.number}</td><td>{s.decisions:,}</td>"
-            f"<td>{s.hours:.1f}</td><td>{s.goals} of {s.tries}</td><td>{speed}</td>"
+            f"<td>{s.hours:.1f}</td><td>{s.goals} of {s.tries}</td>"
+            f"{f'<td>{s.conceded}</td>' if against else ''}<td>{speed}</td>"
             f"<td>{'Leap' if s.leap else ''}</td></tr>"
         )
     return (
         "<table><tr><th>Snapshot</th><th>Decisions</th><th>Hours</th><th>Scored</th>"
-        f"<th>Time to score</th><th></th></tr>{''.join(rows)}</table>"
+        f"{'<th>Conceded</th>' if against else ''}<th>Time to score</th><th></th></tr>"
+        f"{''.join(rows)}</table>"
     )

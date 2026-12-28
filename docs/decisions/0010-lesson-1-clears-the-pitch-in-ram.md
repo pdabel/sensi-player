@@ -14,7 +14,7 @@ during play.
 - In lesson 1 (`env/lessons.py`) the environment writes the positions of the
   other eleven before every decision in open play: beside the pitch, level with our own
   half. Men who were sent off walk along the same strip. The kick-off is left alone.
-- This is an exception to 0007 for lessons only. `EnvConfig.clear_opponents` is
+- This is an exception to 0007 for lessons only. `EnvConfig.opponents` is
   off by default, and matches that count never use it.
 - A try ends as soon as play stops. A throw-in or goal kick for a team that is
   held off the pitch would never be taken. The score changes on the same
