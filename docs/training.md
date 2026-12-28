@@ -40,8 +40,15 @@ train, starting with what lesson 1 taught:
 
 The opponents come on one by one: nobody at first, then their keeper, the
 defence, midfield and attack. The next man comes on once the bot scored in half
-of its last 100 tries against the current number (decision 0012). Half of the tries
-have fewer men than that, so it keeps what it learned.
+of its last 100 tries against the current number (decision 0012). A quarter of the
+tries have fewer men than that, so it keeps what it learned.
+
+If it gets stuck at their keeper, give it more chances to score. This collects about 100
+moments with the bot on the ball near their goal, and new tries then start from both
+kinds. Use a new run name, because the snapshots' test changes with the starts:
+
+    python scripts/make_states.py --fs-uae ~/fs-uae/fs-uae --near-goal --player lesson2
+    python scripts/train.py --fs-uae ~/fs-uae/fs-uae --lesson computer --begin-with lesson2 --run lesson2b
 
 Stopping, the chart and the snapshots work the same; add `--run lesson2` to
 `watch_bot.py`, and `--opponents 1` to watch it against their keeper only. A

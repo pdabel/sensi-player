@@ -4,12 +4,14 @@ from pathlib import Path
 
 import numpy as np
 
+from sensi_player.env.actions import action_index
 from sensi_player.env.lessons import COMPUTER, WHOLE_MATCH
+from sensi_player.env.observation import FEATURE_NAMES
 from sensi_player.env.sensi_env import SensiEnv
 from sensi_player.env.toy_match import ToyMatch
 from sensi_player.game.ram_map import load_ram_map
 from sensi_player.train.learner import Learner
-from sensi_player.train.state_pool import fill_pool, pool_states
+from sensi_player.train.state_pool import fill_pool, on_the_ball_near_goal, pool_states
 
 
 def toy(states: list[Path], config: object = WHOLE_MATCH) -> SensiEnv:
@@ -44,3 +46,30 @@ def test_a_new_lesson_starts_with_what_the_last_one_taught(small_learner: Learne
     assert pupil.progress.decisions == 0 and pupil.adam.steps == 0
     pupil.policy.params[0][:] = 1
     assert (small_learner.policy.params[0] == 7).all()
+
+
+def test_saves_only_the_moments_wanted(tmp_path: Path) -> None:
+    class RunsUpfield:
+        def sample(self, obs: np.ndarray, rng: object) -> tuple[np.ndarray, None]:
+            kick_off = obs[0, FEATURE_NAMES.index("in_play")] == 0
+            return np.array([action_index(0, 1, fire=bool(kick_off))]), None
+
+    env = toy([Path("toy.uss")], COMPUTER)
+    policy = RunsUpfield()
+    assert (
+        fill_pool(
+            env,
+            policy,  # type: ignore[arg-type]
+            tmp_path,
+            2,
+            0,
+            wait=lambda _: None,
+            wanted=on_the_ball_near_goal,
+            random_share=0.0,
+        )
+        == 2
+    )
+    for path in pool_states(tmp_path):
+        start = toy([path], COMPUTER)
+        start.reset(seed=0)
+        assert start.view is not None and start.view.ball.y > 100

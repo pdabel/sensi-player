@@ -65,7 +65,7 @@ def test_adds_opponents_and_tests_against_the_same_ones(
         say=lambda _: None,
         test_opponents=(1, 11),
     )
-    assert asked[:4] == [(0,), (1, 11), (0,), (0, 1)]  # the test comes before any training
+    assert asked[:4] == [(0,), (1, 11), (0,), (0, 1, 1, 1)]  # the test comes before any training
     assert saved(tmp_path).progress.opponents >= 1
 
 

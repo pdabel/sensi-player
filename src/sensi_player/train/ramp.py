@@ -24,12 +24,12 @@ class Ramp:
         self._scored: deque[bool] = deque(maxlen=WINDOW)
 
     def choices(self) -> tuple[int, ...]:
-        """What each try draws from: half have the current number, half fewer.
+        """What each try draws from: three in four have the current number, the rest fewer.
 
         The easier ones keep goals coming, and keep it from forgetting them.
         """
         fewer = tuple(range(self.opponents))
-        return fewer + (self.opponents,) * max(len(fewer), 1)
+        return fewer + (self.opponents,) * max(3 * len(fewer), 1)
 
     def add(self, opponents: int, scored: bool) -> bool:
         """Count a try; True if a man comes on now."""

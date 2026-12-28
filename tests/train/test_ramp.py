@@ -21,7 +21,7 @@ def test_stays_with_too_few_goals_and_at_a_full_team() -> None:
     assert not any(full.add(11, scored=True) for _ in range(3 * WINDOW))
 
 
-def test_half_of_the_tries_have_the_current_number() -> None:
+def test_three_in_four_tries_have_the_current_number() -> None:
     assert Ramp(0).choices() == (0,)
-    assert Ramp(1).choices() == (0, 1)
-    assert Ramp(3).choices() == (0, 1, 2, 3, 3, 3)
+    assert Ramp(1).choices() == (0, 1, 1, 1)
+    assert Ramp(3).choices() == (0, 1, 2) + (3,) * 9

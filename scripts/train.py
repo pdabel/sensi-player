@@ -40,7 +40,7 @@ from sensi_player.bridge.states import state_path
 from sensi_player.env.lessons import LESSONS
 from sensi_player.train.games import Game, training_envs
 from sensi_player.train.learner import Learner, load_latest
-from sensi_player.train.state_pool import POOL, pool_states
+from sensi_player.train.state_pool import NEAR_GOAL, POOL, pool_states
 from sensi_player.train.trainer import TrainConfig, train
 
 RUNS = REPO_ROOT / "runs" / "train"
@@ -66,9 +66,11 @@ def game_from(args: argparse.Namespace, folder: Path, varied_starts: bool = Fals
         raise SystemExit(f"{state} not found. Make it once with scripts/save_state.py.")
     pool: tuple[Path, ...] = ()
     if varied_starts:
-        pool = pool_states(state_path(args.state).parent / POOL)
+        states = state_path(args.state).parent
+        pool = pool_states(states / POOL)
         if not pool:
             raise SystemExit("No starting positions yet. Make them with scripts/make_states.py.")
+        pool += pool_states(states / NEAR_GOAL)
     return Game(args.fs_uae.expanduser(), args.config, state, folder / "logs", pool)
 
 

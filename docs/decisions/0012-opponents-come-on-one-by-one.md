@@ -17,7 +17,7 @@ With almost no goals there is nothing to learn scoring from.
   attack). The rest are kept beside the pitch as in lesson 1 (decision 0010).
 - It starts with nobody. One more man comes on once the bot scored in at least half of
   its last 100 tries against the current number. The number is saved with the run.
-- Half of the tries have the current number and half fewer, drawn evenly, so
+- Half of the tries (later three in four, see below) have the current number and the rest fewer, drawn evenly, so
   goals keep coming and earlier skills are not forgotten.
 - Snapshots are always tested against 1, 4, 7 or 11 men, drawn by lot from the
   same seed. Testing at the current number would make a better bot look no better.
@@ -42,3 +42,13 @@ With almost no goals there is nothing to learn scoring from.
 - `progress.csv` counts completed forward passes. They earn nothing. If the bot
   gets stuck against three or four men without passing, a small, temporary
   reward for them is the next thing to try.
+
+## 28 December
+
+- In an hour (410,000 decisions) the bot levelled off at 81 to 101 goals in 200 tries,
+  half of them at an empty goal: about what it would get without ever beating
+  the keeper. The log did not split the two; now it does.
+- Only 5 of the 100 moments had us on the ball near their goal, so it rarely got to try.
+  `make_states.py --near-goal` adds about 100 that do, as real save states from tries
+  against the keeper alone. About half of the tries then start there.
+- Three in four tries now have the current number of men, instead of half.
